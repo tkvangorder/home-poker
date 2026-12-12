@@ -57,6 +57,9 @@ export interface PlayerState {
 export interface GameState {
   gameId: string | null;
   status: GameStatus | null;
+  /** The game's blinds in cents, from the game snapshot; 0 until it arrives. */
+  smallBlind: number;
+  bigBlind: number;
   players: Map<string, PlayerState>;
   tables: Map<string, TableState>;
   messages: Array<ClientGameMessage | UserMessageEvent>;
@@ -66,13 +69,20 @@ function createInitialState(): GameState {
   return {
     gameId: null,
     status: null,
+    smallBlind: 0,
+    bigBlind: 0,
     players: new Map(),
     tables: new Map(),
     messages: [],
   };
 }
 
-function createInitialTableState(tableId: string): TableState {
+/**
+ * A table we have not heard anything about yet. It starts with the game's blinds:
+ * the only table event that carries them is `hand-started`, which a client that
+ * joins or reconnects in the middle of a hand never receives for that hand.
+ */
+function createInitialTableState(tableId: string, game: Pick<GameState, 'smallBlind' | 'bigBlind'>): TableState {
   return {
     tableId,
     tableStatus: null,
@@ -80,8 +90,8 @@ function createInitialTableState(tableId: string): TableState {
     dealerPosition: null,
     smallBlindPosition: null,
     bigBlindPosition: null,
-    smallBlindAmount: 0,
-    bigBlindAmount: 0,
+    smallBlindAmount: game.smallBlind,
+    bigBlindAmount: game.bigBlind,
     communityCards: [],
     pots: [],
     potTotal: 0,
@@ -246,7 +256,7 @@ export class GameStateService implements OnDestroy {
     updater: (table: TableState) => TableState
   ): void {
     const tables = new Map(state.tables);
-    const existing = tables.get(tableId) ?? createInitialTableState(tableId);
+    const existing = tables.get(tableId) ?? createInitialTableState(tableId, state);
     tables.set(tableId, updater(existing));
     state.tables = tables;
   }
@@ -321,7 +331,7 @@ export class GameStateService implements OnDestroy {
 
         if (!state.tables.has(event.tableId)) {
           const tables = new Map(state.tables);
-          tables.set(event.tableId, createInitialTableState(event.tableId));
+          tables.set(event.tableId, createInitialTableState(event.tableId, state));
           state.tables = tables;
         }
         break;
@@ -371,7 +381,7 @@ export class GameStateService implements OnDestroy {
 
         if (!state.tables.has(event.toTableId)) {
           const tables = new Map(state.tables);
-          tables.set(event.toTableId, createInitialTableState(event.toTableId));
+          tables.set(event.toTableId, createInitialTableState(event.toTableId, state));
           state.tables = tables;
         }
         const name = this.getDisplayName(event.userId);
@@ -653,6 +663,8 @@ export class GameStateService implements OnDestroy {
 
       case 'game-snapshot': {
         state.status = event.status;
+        state.smallBlind = event.smallBlind;
+        state.bigBlind = event.bigBlind;
 
         const players = new Map<string, PlayerState>();
         for (const player of event.players) {
@@ -671,8 +683,16 @@ export class GameStateService implements OnDestroy {
         // Ensure table entries exist for all table IDs and request each table's state
         const tables = new Map(state.tables);
         for (const tableId of event.tableIds) {
-          if (!tables.has(tableId)) {
-            tables.set(tableId, createInitialTableState(tableId));
+          const existing = tables.get(tableId);
+          if (!existing) {
+            tables.set(tableId, createInitialTableState(tableId, state));
+          } else if (!existing.bigBlindAmount) {
+            // A table created before the snapshot arrived has no blinds yet.
+            tables.set(tableId, {
+              ...existing,
+              smallBlindAmount: event.smallBlind,
+              bigBlindAmount: event.bigBlind,
+            });
           }
           this.webSocketService.sendCommand({
             commandId: 'get-table-state',

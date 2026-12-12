@@ -484,4 +484,76 @@ describe('GameStateService', () => {
       expect(getMessages().at(-1)!.message).toMatch(/raises to \$0\.90 \(all in\)$/);
     });
   });
+
+  describe('blinds after joining or reconnecting mid-hand', () => {
+    function blinds(): { small: number; big: number } | undefined {
+      let result: { small: number; big: number } | undefined;
+      service.getTableState(TABLE_ID).subscribe((t) => {
+        result = t ? { small: t.smallBlindAmount, big: t.bigBlindAmount } : undefined;
+      });
+      return result;
+    }
+
+    function gameSnapshot(): GameEvent {
+      return {
+        eventType: 'game-snapshot',
+        timestamp: '2026-05-09T00:00:00Z',
+        userId: 'user-1',
+        gameId: GAME_ID,
+        gameName: 'Friday',
+        status: 'ACTIVE',
+        startTime: '2026-05-09T00:00:00Z',
+        smallBlind: 25,
+        bigBlind: 50,
+        players: [],
+        tableIds: [TABLE_ID],
+      } as GameEvent;
+    }
+
+    function tableSnapshot(): GameEvent {
+      return {
+        eventType: 'table-snapshot',
+        timestamp: '2026-05-09T00:00:01Z',
+        userId: 'user-1',
+        gameId: GAME_ID,
+        table: {
+          id: TABLE_ID,
+          seats: [],
+          status: 'PLAYING',
+          handPhase: 'FLOP_BETTING',
+          dealerPosition: 1,
+          actionPosition: 2,
+          smallBlindPosition: 2,
+          bigBlindPosition: 3,
+          lastRaiserPosition: null,
+          currentBet: 0,
+          minimumRaise: 50,
+          handNumber: 7,
+          phaseStartedAt: null,
+          actionDeadline: null,
+          communityCards: [],
+          pots: [],
+        },
+      } as GameEvent;
+    }
+
+    it('knows the blinds from the snapshots alone, without a hand-started event', () => {
+      ws.events$.next(gameSnapshot());
+      ws.events$.next(tableSnapshot());
+      expect(blinds()).toEqual({ small: 25, big: 50 });
+    });
+
+    it('fills in the blinds of a table that was created before the game snapshot', () => {
+      ws.events$.next(tableSnapshot());
+      expect(blinds()).toEqual({ small: 0, big: 0 });
+      ws.events$.next(gameSnapshot());
+      expect(blinds()).toEqual({ small: 25, big: 50 });
+    });
+
+    it('still takes the blinds of each hand from hand-started', () => {
+      ws.events$.next(gameSnapshot());
+      ws.events$.next(handStarted([]));
+      expect(blinds()).toEqual({ small: 5, big: 10 });
+    });
+  });
 });
