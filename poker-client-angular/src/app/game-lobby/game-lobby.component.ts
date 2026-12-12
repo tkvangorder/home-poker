@@ -13,13 +13,17 @@ import { LeaderboardPanelComponent } from './leaderboard-panel/leaderboard-panel
 import { MessagesPanelComponent } from './messages-panel/messages-panel.component';
 import { TableViewComponent } from './table-view/table-view.component';
 import { ActionPanelComponent } from './action-panel/action-panel.component';
+import { SoundService } from '../sound/sound.service';
+import { TableSoundDirector } from '../sound/table-sound-director.service';
+import { BuyInDialogComponent } from './buy-in-dialog/buy-in-dialog.component';
+import { BuyInPrompt, buyInPrompt } from './buy-in-dialog/buy-in-prompt';
 import { Observable, combineLatest, map, distinctUntilChanged } from 'rxjs';
 
 type ActiveTab = 'table' | 'leaderboard' | 'messages';
 
 @Component({
   selector: 'app-game-lobby',
-  imports: [CommonModule, FormsModule, LeaderboardPanelComponent, MessagesPanelComponent, TableViewComponent, ActionPanelComponent],
+  imports: [CommonModule, FormsModule, LeaderboardPanelComponent, MessagesPanelComponent, TableViewComponent, ActionPanelComponent, BuyInDialogComponent],
   templateUrl: './game-lobby.component.html',
 })
 export class GameLobbyComponent implements OnInit, OnDestroy {
@@ -29,6 +33,8 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
   private webSocketService = inject(GameWebSocketService);
   private userService = inject(UserService);
   private pokerClient = inject(PokerRestClient);
+  private sound = inject(SoundService);
+  private soundDirector = inject(TableSoundDirector);
 
   gameId = '';
   maxBuyIn = 0;
@@ -37,6 +43,7 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
   tables$ = this.gameStateService.getTables();
   messages$ = this.gameStateService.getMessages();
   connectionStatus$ = this.webSocketService.getConnectionStatus();
+  soundMuted$ = this.sound.getMuted();
 
   activeTab: ActiveTab = 'leaderboard';
   selectedTableId: string | null = null;
@@ -45,6 +52,13 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
   myTableState$!: Observable<TableState | null>;
   myChipCount$!: Observable<number>;
   mySeatPosition$!: Observable<number | null>;
+
+  /** Whether the local player needs chips before they can play, and why. */
+  buyInPrompt$!: Observable<BuyInPrompt>;
+  /** Players who hold a seat; the server needs two before the game can start. */
+  seatedCount$!: Observable<number>;
+  /** The player chose "Just watch"; the dialog stays closed until they ask for it or get chips. */
+  buyInDismissed = false;
 
   get isAdmin(): boolean {
     const user = this.userService.getCurrentUser();
@@ -59,6 +73,7 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
     this.gameId = this.route.snapshot.paramMap.get('gameId') ?? '';
     if (this.gameId) {
       this.gameStateService.connectToGame(this.gameId);
+      this.soundDirector.start(this.currentUserId);
       this.pokerClient.getGame(this.gameId).subscribe(details => {
         this.maxBuyIn = details.maxBuyIn;
       });
@@ -85,9 +100,29 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
       map(players => players.get(this.currentUserId)?.seatPosition ?? null),
       distinctUntilChanged()
     );
+
+    this.buyInPrompt$ = combineLatest([this.gameStatus$, this.players$, this.tables$]).pipe(
+      map(([gameStatus, players, tables]) => {
+        const player = players.get(this.currentUserId) ?? null;
+        const table = player?.tableId ? tables.get(player.tableId) : undefined;
+        const seatStatus = player?.seatPosition != null
+          ? table?.seatSummaries.get(player.seatPosition)?.status ?? null
+          : null;
+        // Having chips again re-arms the dialog for the next time they run out.
+        if (player && player.chipCount > 0) this.buyInDismissed = false;
+        return buyInPrompt({ gameStatus, player, tablePhase: table?.phase ?? null, seatStatus });
+      }),
+      distinctUntilChanged()
+    );
+
+    this.seatedCount$ = this.players$.pipe(
+      map(players => Array.from(players.values()).filter(p => p.tableId != null).length),
+      distinctUntilChanged()
+    );
   }
 
   ngOnDestroy(): void {
+    this.soundDirector.stop();
     this.gameStateService.disconnect();
   }
 
@@ -113,6 +148,20 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
       gameId: this.gameId,
       amount: LangUtils.asCents(amount),
     });
+  }
+
+  toggleSound(): void {
+    this.sound.toggleMuted();
+    // Confirm un-muting with a sound, which also tells the user what to expect.
+    if (!this.sound.muted) this.sound.play('call');
+  }
+
+  watchInstead(): void {
+    this.buyInDismissed = true;
+  }
+
+  reopenBuyIn(): void {
+    this.buyInDismissed = false;
   }
 
   sendPlayerAction(action: PlayerAction, tableId: string): void {

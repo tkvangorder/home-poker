@@ -15,7 +15,15 @@
     <div class="flex items-center gap-2">
       @if (isAdmin) {
         @if ((gameStatus$ | async) === 'SEATING') {
-          <button class="btn btn-success btn-sm" (click)="sendGameCommand('start-game')">Start Game</button>
+          @if (seatedCount$ | async; as seated) {
+            @if (seated >= 2) {
+              <button class="btn btn-success btn-sm" (click)="sendGameCommand('start-game')">Start Game</button>
+            } @else {
+              <span class="text-sm text-base-content/60">1 player seated. A second has to buy in before you can start.</span>
+            }
+          } @else {
+            <span class="text-sm text-base-content/60">Nobody is seated yet. Two players have to buy in before you can start.</span>
+          }
         }
         @if ((gameStatus$ | async) === 'ACTIVE') {
           <button class="btn btn-warning btn-sm" (click)="sendGameCommand('pause-game')">Pause</button>
@@ -26,6 +34,13 @@
           <button class="btn btn-error btn-sm" (click)="sendGameCommand('end-game')">End Game</button>
         }
       }
+      @if (buyInDismissed && (buyInPrompt$ | async) !== 'none') {
+        <button class="btn btn-primary btn-sm" (click)="reopenBuyIn()">Buy in</button>
+      }
+      <button class="btn btn-ghost btn-sm" type="button" (click)="toggleSound()"
+              [attr.aria-pressed]="!(soundMuted$ | async)">
+        {{ (soundMuted$ | async) ? 'Sound off' : 'Sound on' }}
+      </button>
       <button class="btn btn-ghost btn-sm" (click)="leaveGame()">Leave Game</button>
     </div>
   </div>
@@ -242,6 +257,19 @@
         }
       </div>
     </div>
+  }
+
+  <!-- ==================== BUY-IN DECISION ==================== -->
+  @if (buyInPrompt$ | async; as prompt) {
+    @if (prompt !== 'none' && !buyInDismissed) {
+      <app-buy-in-dialog
+        [reason]="prompt"
+        [maxBuyIn]="maxBuyIn"
+        [gameUnderWay]="isActiveGame(gameStatus$ | async)"
+        (buyIn)="buyIn($event)"
+        (watch)="watchInstead()"
+      />
+    }
   }
 
 </div>

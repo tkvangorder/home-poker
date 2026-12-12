@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 
-const FILL_COLOR = 0xffffff;
-const BORDER_COLOR = 0x000000;
-const BORDER_ALPHA = 0.15;
-const LABEL_COLOR = '#000000';
+const FILL_COLOR = 0xf6efe0;
+const RIM_COLOR = 0xa67c1f;
+const SHADOW_ALPHA = 0.45;
+const LABEL_COLOR = '#120b07';
 
 export class DealerButton extends Phaser.GameObjects.Container {
   private circle: Phaser.GameObjects.Graphics;
@@ -47,9 +47,11 @@ export class DealerButton extends Phaser.GameObjects.Container {
 
   private redraw(): void {
     this.circle.clear();
+    this.circle.fillStyle(0x000000, SHADOW_ALPHA);
+    this.circle.fillCircle(1, 2.5, this.radius);
     this.circle.fillStyle(FILL_COLOR, 1);
     this.circle.fillCircle(0, 0, this.radius);
-    this.circle.lineStyle(1, BORDER_COLOR, BORDER_ALPHA);
-    this.circle.strokeCircle(0, 0, this.radius);
+    this.circle.lineStyle(Math.max(1.5, this.radius * 0.16), RIM_COLOR, 1);
+    this.circle.strokeCircle(0, 0, this.radius - 1);
   }
 }

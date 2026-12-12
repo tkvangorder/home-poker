@@ -1,0 +1,112 @@
+import {
+  AfterViewInit, Component, ElementRef, EventEmitter, HostListener, Input, OnChanges, Output, SimpleChanges, ViewChild,
+} from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { LangUtils } from '../../lib/lang.utils';
+import { BuyInPrompt } from './buy-in-prompt';
+
+/** How long the buy-in button stays disabled after a click, so a double-click can't buy in twice. */
+const RESUBMIT_GUARD_MS = 2500;
+
+/**
+ * The decision every player has to make before they can be dealt in: put chips
+ * on the table, or watch. Shown by the lobby when the local player has no chips.
+ */
+@Component({
+  selector: 'app-buy-in-dialog',
+  imports: [FormsModule],
+  templateUrl: './buy-in-dialog.component.html',
+})
+export class BuyInDialogComponent implements OnChanges, AfterViewInit {
+  /** Why the dialog is open; picks the wording. */
+  @Input() reason: Exclude<BuyInPrompt, 'none'> = 'take-seat';
+  /** Most chips a player may hold from buy-ins, in cents. 0 while unknown. */
+  @Input() maxBuyIn = 0;
+  /** True when hands are already being dealt, so a new player waits for the next one. */
+  @Input() gameUnderWay = false;
+
+  /** Dollars the player chose to buy in for. */
+  @Output() buyIn = new EventEmitter<number>();
+  /** The player chose not to buy in right now. */
+  @Output() watch = new EventEmitter<void>();
+
+  @ViewChild('amountInput') amountInput?: ElementRef<HTMLInputElement>;
+
+  /** Dollars. Starts at the maximum, which is what most players at a home game want. */
+  amount: number | null = null;
+  submitting = false;
+  private amountEdited = false;
+
+  get maxDollars(): number {
+    return this.maxBuyIn / 100;
+  }
+
+  get title(): string {
+    return this.reason === 'rebuy' ? 'You’re out of chips' : 'Take a seat';
+  }
+
+  get explanation(): string {
+    if (this.reason === 'rebuy') {
+      return 'Buy more chips to be dealt back in, or stay and watch.';
+    }
+    return this.gameUnderWay
+      ? 'You need chips to play. Buy in and you’ll be dealt in on the next hand, or just watch.'
+      : 'You need chips to play. Buy in to take a seat at the table, or just watch.';
+  }
+
+  /** What is wrong with the amount, or null when it can be submitted. */
+  get problem(): string | null {
+    if (this.amount == null || !Number.isFinite(this.amount) || this.amount <= 0) {
+      return 'Enter how much you want to buy in for.';
+    }
+    if (this.maxBuyIn > 0 && this.amount > this.maxDollars) {
+      return `The most you can buy in for is ${this.format(this.maxBuyIn)}.`;
+    }
+    return null;
+  }
+
+  get submitLabel(): string {
+    return this.problem ? 'Buy in' : `Buy in for ${this.format(Math.round(this.amount! * 100))}`;
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    // The maximum arrives from the server after the dialog may already be open.
+    if (changes['maxBuyIn'] && !this.amountEdited && this.maxBuyIn > 0) {
+      this.amount = this.maxDollars;
+    }
+  }
+
+  ngAfterViewInit(): void {
+    const el = this.amountInput?.nativeElement;
+    el?.focus();
+    el?.select();
+  }
+
+  onAmountInput(): void {
+    this.amountEdited = true;
+  }
+
+  /** Set the amount to a share of the maximum, in whole dollars. */
+  setShare(share: number): void {
+    this.amountEdited = true;
+    this.amount = Math.max(1, Math.floor(this.maxDollars * share));
+  }
+
+  submit(): void {
+    if (this.problem || this.submitting) return;
+    this.submitting = true;
+    this.buyIn.emit(this.amount!);
+    // The dialog closes when the server confirms the chips. If it refuses (the
+    // error is toasted), let the player try again.
+    setTimeout(() => (this.submitting = false), RESUBMIT_GUARD_MS);
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    this.watch.emit();
+  }
+
+  format(cents: number): string {
+    return LangUtils.formatCurrency(cents);
+  }
+}

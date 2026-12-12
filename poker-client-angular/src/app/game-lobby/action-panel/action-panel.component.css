@@ -1,0 +1,123 @@
+/* Card-room palette, shared with the Phaser table (phaser-table/table-theme.ts). */
+:host {
+  --brass: #e9c46a;
+  --brass-bright: #ffe29a;
+  --ink: #120b07;
+  --ivory: #f6efe0;
+  --urgent: #ff4d3d;
+  --display: 'Alfa Slab One', Rockwell, Georgia, serif;
+  display: block;
+}
+
+.action-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  border-radius: 14px;
+  border: 1px solid rgba(233, 196, 106, 0.22);
+  background: linear-gradient(#22150d, #140c07);
+  color: var(--ivory);
+  transition: border-color 200ms ease;
+}
+
+/* On the clock: the whole panel lights up and breathes. */
+.action-panel--live {
+  border-color: var(--brass);
+  animation: panel-breathe 1.3s ease-in-out infinite;
+}
+
+@keyframes panel-breathe {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(233, 196, 106, 0.45), 0 0 14px rgba(233, 196, 106, 0.2); }
+  50% { box-shadow: 0 0 0 2px rgba(233, 196, 106, 0.9), 0 0 30px rgba(233, 196, 106, 0.5); }
+}
+
+.action-panel__status {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 1.5rem;
+}
+
+.action-panel__turn {
+  font-family: var(--display);
+  font-size: 1.15rem;
+  line-height: 1;
+  color: var(--brass-bright);
+  white-space: nowrap;
+}
+
+.action-panel__waiting {
+  font-size: 0.85rem;
+  color: rgba(246, 239, 224, 0.55);
+}
+
+.action-panel__clock {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+/* Drains over the time left on the clock; the duration is set inline. */
+.action-panel__clock-fill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: 3px;
+  transform-origin: left center;
+  background: var(--brass);
+  animation: clock-drain linear forwards;
+}
+
+@keyframes clock-drain {
+  0% { transform: scaleX(1); background: var(--brass); }
+  50% { background: var(--brass); }
+  75% { background: #ff9f1c; }
+  100% { transform: scaleX(0); background: var(--urgent); }
+}
+
+.action-btn {
+  height: 3.25rem;
+  padding: 0 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 0, 0, 0.5);
+  font-family: var(--display);
+  font-size: 1.05rem;
+  line-height: 1.1;
+  color: var(--ivory);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 3px 0 rgba(0, 0, 0, 0.45);
+  transition: transform 80ms ease, filter 120ms ease, box-shadow 80ms ease;
+}
+
+.action-btn:hover:not(:disabled) {
+  filter: brightness(1.15);
+}
+
+.action-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 0 rgba(0, 0, 0, 0.45);
+}
+
+.action-btn:focus-visible {
+  outline: 2px solid var(--brass-bright);
+  outline-offset: 2px;
+}
+
+.action-btn:disabled {
+  cursor: not-allowed;
+  filter: saturate(0.5);
+  opacity: 0.6;
+}
+
+.action-btn--fold { background: linear-gradient(#a3122a, #7d0a1c); }
+.action-btn--call { background: linear-gradient(#1f8a56, #12633d); }
+.action-btn--raise { background: linear-gradient(var(--brass-bright), var(--brass)); color: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  .action-panel--live {
+    animation: none;
+    box-shadow: 0 0 0 2px rgba(233, 196, 106, 0.9), 0 0 20px rgba(233, 196, 106, 0.35);
+  }
+}

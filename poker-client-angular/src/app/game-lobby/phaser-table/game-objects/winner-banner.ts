@@ -1,91 +1,151 @@
 import Phaser from 'phaser';
+import { TEX } from '../textures';
+import { DISPLAY_FONT, PALETTE, PALETTE_CSS, UI_FONT, formatChips, prefersReducedMotion } from '../table-theme';
 
-const BG_COLOR = 0x3a2a0a;
-const BG_ALPHA = 0.92;
-const BORDER_COLOR = 0xf5d678;
-const LINE1_COLOR = '#ffe89a';
-const LINE2_COLOR = '#f5d678';
-const FADE_IN_MS = 200;
+const PLATE_COLOR = 0x1a0f08;
+const PLATE_ALPHA = 0.95;
+const POP_MS = 320;
 const FADE_OUT_MS = 350;
-const PAD_X = 18;
-const PAD_Y = 10;
-const LINE_GAP = 3;
+const COUNT_MS = 900;
+
+export interface WinnerAnnouncement {
+  /** Which pot, when it needs saying ("Side Pot 1", "Split pot"). Often empty. */
+  caption: string;
+  /** "Alice wins" / "You win". */
+  headline: string;
+  /** Chips won, in cents; counts up on screen. */
+  amountCents: number;
+  /** The winning hand, e.g. "Full House". Empty for a win without a showdown. */
+  detail: string;
+}
 
 /**
- * Center-of-table announcement of a pot winner. Owned by the scene; one instance
- * reused across stages. `show` swaps text and fades in; `fadeOut`/`hide` clear it.
+ * The announcement of a pot winner: a brass-edged placard that pops in over a
+ * turning fan of light, with the amount counting up. Owned by the scene; one
+ * instance is reused for every stage of a showdown.
  */
 export class WinnerBanner extends Phaser.GameObjects.Container {
-  private bg: Phaser.GameObjects.Graphics;
-  private line1Text: Phaser.GameObjects.Text;
-  private line2Text: Phaser.GameObjects.Text;
-  private line1Size = 18;
-  private line2Size = 13;
+  private rays: Phaser.GameObjects.Image;
+  private halo: Phaser.GameObjects.Image;
+  private plate: Phaser.GameObjects.Graphics;
+  private captionText: Phaser.GameObjects.Text;
+  private headlineText: Phaser.GameObjects.Text;
+  private amountText: Phaser.GameObjects.Text;
+  private detailText: Phaser.GameObjects.Text;
+  private headlineSize = 24;
+  private raysTween: Phaser.Tweens.Tween | null = null;
+  private counter: Phaser.Tweens.Tween | null = null;
+  private readonly reducedMotion = prefersReducedMotion();
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
     super(scene, x, y);
     scene.add.existing(this);
 
-    this.bg = new Phaser.GameObjects.Graphics(scene);
-    this.add(this.bg);
+    this.rays = new Phaser.GameObjects.Image(scene, 0, 0, TEX.rays)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setTint(PALETTE.brass)
+      .setAlpha(0.5);
+    this.add(this.rays);
 
-    this.line1Text = new Phaser.GameObjects.Text(scene, 0, 0, '', {
-      fontFamily: 'system-ui, sans-serif',
-      fontSize: `${this.line1Size}px`,
-      fontStyle: 'bold',
-      color: LINE1_COLOR,
-    }).setOrigin(0.5);
-    this.add(this.line1Text);
+    this.halo = new Phaser.GameObjects.Image(scene, 0, 0, TEX.glow)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setTint(PALETTE.lamp)
+      .setAlpha(0.55);
+    this.add(this.halo);
 
-    this.line2Text = new Phaser.GameObjects.Text(scene, 0, 0, '', {
-      fontFamily: 'system-ui, sans-serif',
-      fontSize: `${this.line2Size}px`,
-      color: LINE2_COLOR,
-    }).setOrigin(0.5);
-    this.add(this.line2Text);
+    this.plate = new Phaser.GameObjects.Graphics(scene);
+    this.add(this.plate);
+
+    const text = (font: string, color: string, bold = false): Phaser.GameObjects.Text =>
+      new Phaser.GameObjects.Text(scene, 0, 0, '', {
+        fontFamily: font,
+        fontSize: '16px',
+        fontStyle: bold ? 'bold' : 'normal',
+        color,
+      }).setOrigin(0.5);
+
+    this.captionText = text(UI_FONT, PALETTE_CSS.muted, true);
+    this.headlineText = text(DISPLAY_FONT, PALETTE_CSS.ivory);
+    this.amountText = text(DISPLAY_FONT, PALETTE_CSS.brassBright);
+    this.detailText = text(UI_FONT, PALETTE_CSS.brass, true);
+    this.add([this.captionText, this.headlineText, this.amountText, this.detailText]);
 
     this.setVisible(false);
     this.setAlpha(0);
   }
 
-  resize(line1Size: number, line2Size: number): void {
-    this.line1Size = line1Size;
-    this.line2Size = line2Size;
-    this.line1Text.setFontSize(line1Size);
-    this.line2Text.setFontSize(line2Size);
+  /** `headlineSize` drives the whole placard; the other lines are set in proportion. */
+  resize(headlineSize: number): void {
+    this.headlineSize = headlineSize;
   }
 
-  show(line1: string, line2: string): void {
-    this.scene.tweens.killTweensOf(this);
+  show(a: WinnerAnnouncement): void {
+    this.stopTweens();
 
-    this.line1Text.setText(line1);
-    this.line2Text.setText(line2);
-    const hasLine2 = line2.length > 0;
-    this.line2Text.setVisible(hasLine2);
+    const hs = this.headlineSize;
+    this.captionText.setFontSize(Math.round(hs * 0.5)).setText(a.caption);
+    this.headlineText.setFontSize(hs).setText(a.headline);
+    this.amountText.setFontSize(Math.round(hs * 1.5));
+    this.detailText.setFontSize(Math.round(hs * 0.6)).setText(a.detail);
 
-    const lineGap = hasLine2 ? LINE_GAP : 0;
-    const totalTextH = this.line1Text.height + (hasLine2 ? this.line2Text.height + lineGap : 0);
-    const totalTextW = Math.max(this.line1Text.width, hasLine2 ? this.line2Text.width : 0);
-    const w = totalTextW + PAD_X * 2;
-    const h = totalTextH + PAD_Y * 2;
-
-    this.line1Text.setPosition(0, -h / 2 + PAD_Y + this.line1Text.height / 2);
-    if (hasLine2) {
-      this.line2Text.setPosition(0, h / 2 - PAD_Y - this.line2Text.height / 2);
+    // Size the placard for the final amount so it doesn't breathe while counting.
+    this.amountText.setText(formatChips(a.amountCents));
+    const lines = [this.captionText, this.headlineText, this.amountText, this.detailText]
+      .filter((t) => t.text.length > 0);
+    for (const t of [this.captionText, this.detailText]) t.setVisible(t.text.length > 0);
+    const gap = hs * 0.12;
+    const padX = hs * 1.5;
+    const padY = hs * 0.55;
+    const textW = Math.max(...lines.map((t) => t.width));
+    const textH = lines.reduce((sum, t) => sum + t.height, 0) + gap * (lines.length - 1);
+    const w = Math.max(textW + padX * 2, hs * 9);
+    const h = textH + padY * 2;
+    let y = -textH / 2;
+    for (const t of lines) {
+      t.setPosition(0, y + t.height / 2);
+      y += t.height + gap;
     }
 
-    this.bg.clear();
-    this.bg.fillStyle(BG_COLOR, BG_ALPHA);
-    this.bg.fillRoundedRect(-w / 2, -h / 2, w, h, 12);
-    this.bg.lineStyle(2, BORDER_COLOR, 1);
-    this.bg.strokeRoundedRect(-w / 2, -h / 2, w, h, 12);
+    const r = hs * 0.5;
+    this.plate.clear();
+    this.plate.fillStyle(0x000000, 0.45);
+    this.plate.fillRoundedRect(-w / 2 + 2, -h / 2 + 6, w, h, r);
+    this.plate.fillStyle(PLATE_COLOR, PLATE_ALPHA);
+    this.plate.fillRoundedRect(-w / 2, -h / 2, w, h, r);
+    this.plate.lineStyle(3, PALETTE.brass, 1);
+    this.plate.strokeRoundedRect(-w / 2, -h / 2, w, h, r);
+    this.plate.lineStyle(1, PALETTE.brassDeep, 1);
+    this.plate.strokeRoundedRect(-w / 2 + 6, -h / 2 + 6, w - 12, h - 12, Math.max(2, r - 5));
+
+    this.rays.setDisplaySize(w * 2.1, w * 2.1);
+    this.halo.setDisplaySize(w * 1.7, h * 2.6);
 
     this.setVisible(true);
-    this.scene.tweens.add({
-      targets: this,
-      alpha: 1,
-      duration: FADE_IN_MS,
-      ease: 'Quad.easeOut',
+    if (this.reducedMotion) {
+      this.setAlpha(1);
+      this.setScale(1);
+      return;
+    }
+
+    this.setAlpha(0);
+    this.setScale(0.35);
+    this.scene.tweens.add({ targets: this, alpha: 1, duration: 160, ease: 'Quad.easeOut' });
+    this.scene.tweens.add({ targets: this, scale: 1, duration: POP_MS, ease: 'Back.easeOut' });
+    this.raysTween = this.scene.tweens.add({
+      targets: this.rays,
+      angle: this.rays.angle + 360,
+      duration: 16000,
+      repeat: -1,
+    });
+    this.amountText.setText(formatChips(0));
+    this.counter = this.scene.tweens.addCounter({
+      from: 0,
+      to: a.amountCents,
+      delay: 120,
+      duration: COUNT_MS,
+      ease: 'Cubic.easeOut',
+      onUpdate: (tween) => this.amountText.setText(formatChips(Math.round(tween.getValue() ?? 0))),
+      onComplete: () => this.amountText.setText(formatChips(a.amountCents)),
     });
   }
 
@@ -96,13 +156,25 @@ export class WinnerBanner extends Phaser.GameObjects.Container {
       alpha: 0,
       duration: FADE_OUT_MS,
       ease: 'Quad.easeIn',
-      onComplete: () => this.setVisible(false),
+      onComplete: () => this.hide(),
     });
   }
 
   hide(): void {
-    this.scene.tweens.killTweensOf(this);
+    this.stopTweens();
     this.setAlpha(0);
     this.setVisible(false);
+  }
+
+  private stopTweens(): void {
+    this.scene.tweens.killTweensOf(this);
+    if (this.raysTween) {
+      this.raysTween.stop();
+      this.raysTween = null;
+    }
+    if (this.counter) {
+      this.counter.stop();
+      this.counter = null;
+    }
   }
 }

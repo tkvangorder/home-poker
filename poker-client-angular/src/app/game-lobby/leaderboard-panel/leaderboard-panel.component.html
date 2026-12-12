@@ -4,7 +4,7 @@
   @if (showBuyIn && isRegistered) {
       <div class="mb-4">
         <label class="label pb-1">
-          <span class="label-text">Buy-in amount (USD)</span>
+          <span class="label-text">Add chips (USD)</span>
           @if (maxBuyIn > 0) {
             <span class="label-text-alt">Remaining: {{ formatChips(remainingBuyIn) }}</span>
           }
@@ -41,6 +41,9 @@
               {{ player.userId }}
               @if (player.userId === currentUserId) {
                 <span class="badge badge-xs badge-primary ml-1">You</span>
+              }
+              @if (showSeating && player.tableId == null) {
+                <span class="badge badge-xs badge-ghost ml-1" title="Has not bought in, so has no seat">Watching</span>
               }
             </td>
             <td>{{ formatChips(player.chipCount) }}</td>

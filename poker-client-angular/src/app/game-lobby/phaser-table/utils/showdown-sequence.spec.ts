@@ -1,6 +1,8 @@
 import {
   buildShowdownStages,
-  formatStageLine1,
+  stageAmount,
+  stageCaption,
+  stageHeadline,
   formatStageLine2,
   ShowdownStage,
 } from './showdown-sequence';
@@ -93,7 +95,7 @@ describe('buildShowdownStages', () => {
   });
 });
 
-describe('formatStageLine1', () => {
+describe('banner text', () => {
   const base: ShowdownStage = {
     potIndex: 0,
     potLabel: '',
@@ -105,20 +107,29 @@ describe('formatStageLine1', () => {
     winningCards: [],
   };
 
-  it('formats name + amount for a single pot', () => {
-    expect(formatStageLine1(base, 'BigSlick')).toBe('BigSlick wins $4.80');
+  it('names the winner in the headline', () => {
+    expect(stageHeadline('BigSlick', false)).toBe('BigSlick wins');
   });
 
-  it('prefixes the pot label when present', () => {
-    expect(formatStageLine1({ ...base, potLabel: 'Side Pot 1' }, 'BigSlick')).toBe(
-      'Side Pot 1 — BigSlick wins $4.80',
-    );
+  it('addresses the local player directly', () => {
+    expect(stageHeadline('BigSlick', true)).toBe('You win');
   });
 
-  it('annotates split pots', () => {
-    expect(formatStageLine1({ ...base, isSplit: true }, 'BigSlick')).toBe(
-      'BigSlick wins $4.80 (split)',
-    );
+  it('formats the amount this winner collects', () => {
+    expect(stageAmount(base)).toBe('$4.80');
+  });
+
+  it('has no caption for a single unsplit pot', () => {
+    expect(stageCaption(base)).toBe('');
+  });
+
+  it('captions the pot label when there are several pots', () => {
+    expect(stageCaption({ ...base, potLabel: 'Side Pot 1' })).toBe('Side Pot 1');
+  });
+
+  it('captions split pots', () => {
+    expect(stageCaption({ ...base, isSplit: true })).toBe('Split pot');
+    expect(stageCaption({ ...base, potLabel: 'Main Pot', isSplit: true })).toBe('Main Pot, split');
   });
 });
 
