@@ -1,32 +1,66 @@
-import { Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChanges } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  EventEmitter,
+  HostListener,
+  Input,
+  OnChanges,
+  Output,
+  SimpleChanges,
+  inject,
+} from '@angular/core';
 
-import { FormsModule } from '@angular/forms';
 import { PlayerAction } from '../../game/game-commands';
 import { TableState } from '../../game/game-state.service';
-import { LangUtils } from '../../lib/lang.utils';
-
-export type StepUnit = 'BB' | 'SB';
-export const STEP_UNIT_STORAGE_KEY = 'pokerActionPanel.stepUnit';
+import {
+  ActionPanelSettings,
+  AmountDisplay,
+  StepUnit,
+  formatDollars,
+  formatPrimary,
+  formatSecondary,
+  loadSettings,
+  parseAmountInput,
+  sanitizeAmountInput,
+  saveSettings,
+  toAmountInput,
+} from './bet-format';
 
 @Component({
   selector: 'app-action-panel',
   standalone: true,
-  imports: [FormsModule],
+  imports: [],
   templateUrl: './action-panel.component.html',
   styleUrl: './action-panel.component.css',
 })
-export class ActionPanelComponent implements OnChanges, OnInit {
+export class ActionPanelComponent implements OnChanges {
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+
   @Input() tableState: TableState | null = null;
   @Input() playerChipCount: number = 0;
   @Input() seatPosition: number | null = null;
 
   @Output() playerAction = new EventEmitter<PlayerAction>();
 
+  /** The bet/raise-to amount that the Bet/Raise button will send, in cents. Always legal. */
   betAmount: number = 0;
   minBet: number = 0;
   maxBet: number = 0;
-  step: number = 0;
-  stepUnit: StepUnit = 'BB';
+
+  /** What the bet box shows. Follows `betAmount`, except while the player is typing in it. */
+  betText: string = '';
+  private editingBet = false;
+
+  settings: ActionPanelSettings = loadSettings();
+  settingsOpen = false;
+  customStepText: string = toAmountInput(this.settings.customStepCents, 100);
+
+  readonly stepChoices: StepUnit[] = ['SB', 'BB', 'CUSTOM'];
+  readonly displayChoices: Array<{ value: AmountDisplay; label: string }> = [
+    { value: 'DOLLARS', label: 'Dollars' },
+    { value: 'BB', label: 'Big blinds' },
+    { value: 'BOTH', label: 'Both' },
+  ];
 
   /**
    * The action clock for the current turn: zero or one entry, keyed by deadline
@@ -34,11 +68,6 @@ export class ActionPanelComponent implements OnChanges, OnInit {
    * every time a new deadline arrives.
    */
   clocks: Array<{ key: string; ms: number }> = [];
-
-  ngOnInit(): void {
-    const saved = this.readStoredStepUnit();
-    if (saved) this.stepUnit = saved;
-  }
 
   get isMyTurn(): boolean {
     return (
@@ -86,9 +115,24 @@ export class ActionPanelComponent implements OnChanges, OnInit {
     return this.tableState?.actionPosition != null ? 'Waiting for your turn' : 'Waiting for the next deal';
   }
 
+  /** Everything in the middle: the pots from earlier streets plus every bet made on this
+   *  street (the pots alone do not include those until the betting round ends). */
   get totalPot(): number {
-    if (!this.tableState?.pots) return 0;
-    return this.tableState.pots.reduce((sum, p) => sum + p.amount, 0);
+    const ts = this.tableState;
+    if (!ts) return 0;
+    let total = (ts.pots ?? []).reduce((sum, p) => sum + p.amount, 0);
+    for (const seat of ts.seatSummaries.values()) total += seat.currentBetAmount;
+    return total;
+  }
+
+  /**
+   * The bet/raise-to amount for a bet of `fraction` of the pot. Facing a bet this is the
+   * usual pot-raise sizing: call first, then raise by that fraction of the pot as it stands
+   * after the call. With nothing to call it is simply that fraction of the pot.
+   */
+  potSizedBet(fraction: number): number {
+    const potAfterCall = this.totalPot + this.effectiveCallAmount;
+    return (this.tableState?.currentBet ?? 0) + Math.floor(potAfterCall * fraction);
   }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -100,6 +144,7 @@ export class ActionPanelComponent implements OnChanges, OnInit {
       if (this.isMyTurn && !wasMyTurn) {
         this.betAmount = this.defaultBetAmount;
       }
+      if (!this.editingBet) this.syncBetText();
     }
   }
 
@@ -115,7 +160,14 @@ export class ActionPanelComponent implements OnChanges, OnInit {
     }
   }
 
+  /** False while the bet box still holds the call level it starts at when facing a bet:
+   *  that is the Call button's job, and a raise has to be at least `minBet`. */
+  get isRaiseSized(): boolean {
+    return this.betAmount >= this.minBet;
+  }
+
   submitBet(): void {
+    if (!this.isRaiseSized) return;
     if (this.hasOpenBet) {
       this.playerAction.emit({ type: 'raise', amount: this.betAmount });
     } else {
@@ -123,35 +175,170 @@ export class ActionPanelComponent implements OnChanges, OnInit {
     }
   }
 
+  // The preset buttons place the bet straight away: one click, no second "Bet" click.
+  // Only the arrows and the bet box adjust the amount without sending it.
+
   setMin(): void {
-    this.betAmount = this.minBet;
+    this.betPreset(this.minBet);
   }
 
   setHalfPot(): void {
-    this.betAmount = this.clampBet(Math.floor(this.totalPot / 2));
+    this.betPreset(this.potSizedBet(0.5));
   }
 
   setFullPot(): void {
-    this.betAmount = this.clampBet(this.totalPot);
+    this.betPreset(this.potSizedBet(1));
   }
 
   setMax(): void {
-    this.betAmount = this.maxBet;
+    this.betPreset(this.maxBet);
   }
 
+  /** One click of an arrow: move the bet by the step chosen in settings. */
   bumpBet(direction: 1 | -1): void {
-    const bb = this.tableState?.bigBlindAmount || 1;
-    this.betAmount = this.clampBet(this.betAmount + direction * bb);
+    this.setBet(this.betAmount + direction * this.stepCents);
   }
 
-  toggleStepUnit(): void {
-    this.stepUnit = this.stepUnit === 'BB' ? 'SB' : 'BB';
-    this.persistStepUnit(this.stepUnit);
-    this.recalculateBetRange();
+  /** What one arrow click is worth, in cents. */
+  get stepCents(): number {
+    const ts = this.tableState;
+    switch (this.settings.stepUnit) {
+      case 'SB':
+        return ts?.smallBlindAmount || 1;
+      case 'CUSTOM':
+        return this.settings.customStepCents;
+      default:
+        return ts?.bigBlindAmount || 1;
+    }
   }
 
-  formatCents(cents: number): string {
-    return LangUtils.formatCurrency(cents);
+  get bigBlind(): number {
+    return this.tableState?.bigBlindAmount || 1;
+  }
+
+  /** True when the bet box is typed in big blinds rather than dollars. */
+  get betInBlinds(): boolean {
+    return this.settings.display === 'BB';
+  }
+
+  /** What "1" typed in the bet box is worth, in cents. */
+  private get betUnitCents(): number {
+    return this.betInBlinds ? this.bigBlind : 100;
+  }
+
+  // ----- bet box -----
+
+  onBetFocus(input: HTMLInputElement): void {
+    this.editingBet = true;
+    input.select();
+  }
+
+  /** Each keystroke: tidy the text, and keep the amount to send legal while the player types. */
+  onBetInput(input: HTMLInputElement): void {
+    this.editingBet = true;
+    this.betText = sanitizeAmountInput(input.value);
+    input.value = this.betText;
+    this.betAmount = this.clampBet(parseAmountInput(this.betText, this.betUnitCents) ?? this.minBet);
+  }
+
+  /** Leaving the box: show the amount that will actually be sent, fully formatted. */
+  onBetBlur(input: HTMLInputElement): void {
+    this.editingBet = false;
+    this.syncBetText();
+    input.value = this.betText;
+  }
+
+  onBetKeydown(event: KeyboardEvent, input: HTMLInputElement): void {
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      this.bumpBet(event.key === 'ArrowUp' ? 1 : -1);
+      input.value = this.betText;
+    } else if (event.key === 'Enter') {
+      input.blur();
+    }
+  }
+
+  // ----- amounts -----
+
+  /** An amount as the player chose to see it: "$12.50" or "25 BB". */
+  fmt(cents: number): string {
+    return formatPrimary(cents, this.bigBlind, this.settings.display);
+  }
+
+  /** The same amount in the other unit, shown small alongside. Empty in dollars-only mode. */
+  fmtSub(cents: number): string {
+    return formatSecondary(cents, this.bigBlind, this.settings.display);
+  }
+
+  dollars(cents: number): string {
+    return formatDollars(cents);
+  }
+
+  // ----- settings -----
+
+  toggleSettings(): void {
+    this.settingsOpen = !this.settingsOpen;
+  }
+
+  stepLabel(unit: StepUnit): string {
+    if (unit === 'SB') return 'Small blind';
+    if (unit === 'BB') return 'Big blind';
+    return 'Custom';
+  }
+
+  setStepUnit(unit: StepUnit): void {
+    this.updateSettings({ stepUnit: unit });
+  }
+
+  setDisplay(display: AmountDisplay): void {
+    this.updateSettings({ display });
+    this.editingBet = false;
+    this.syncBetText();
+  }
+
+  onCustomStepInput(input: HTMLInputElement): void {
+    this.customStepText = sanitizeAmountInput(input.value);
+    input.value = this.customStepText;
+    const cents = parseAmountInput(this.customStepText, 100);
+    if (cents != null && cents >= 1) this.updateSettings({ stepUnit: 'CUSTOM', customStepCents: cents });
+  }
+
+  onCustomStepBlur(input: HTMLInputElement): void {
+    this.customStepText = toAmountInput(this.settings.customStepCents, 100);
+    input.value = this.customStepText;
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: Event): void {
+    if (!this.settingsOpen) return;
+    const anchor = this.host.nativeElement.querySelector('.panel-settings');
+    if (!anchor || !anchor.contains(event.target as Node)) this.settingsOpen = false;
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    this.settingsOpen = false;
+  }
+
+  private updateSettings(change: Partial<ActionPanelSettings>): void {
+    this.settings = { ...this.settings, ...change };
+    saveSettings(this.settings);
+  }
+
+  private betPreset(cents: number): void {
+    if (!this.isMyTurn || !this.canSubmitBet) return;
+    this.setBet(cents);
+    this.submitBet();
+  }
+
+  private setBet(cents: number): void {
+    this.betAmount = this.clampBet(cents);
+    this.editingBet = false;
+    this.syncBetText();
+  }
+
+  private syncBetText(): void {
+    this.betText = toAmountInput(this.betAmount, this.betUnitCents);
   }
 
   private refreshClock(): void {
@@ -169,9 +356,6 @@ export class ActionPanelComponent implements OnChanges, OnInit {
     const ts = this.tableState;
     if (!ts) return;
 
-    const blind = this.stepUnit === 'BB' ? ts.bigBlindAmount : ts.smallBlindAmount;
-    this.step = blind || 1;
-
     // The wire-level bet/raise amount is the total "to" level for this round, not the increment.
     // For a raise this means `currentBet + minimumRaise`; the player's chip cost is whatever
     // they haven't already committed this round (their seat's currentBetAmount). The all-in
@@ -186,13 +370,24 @@ export class ActionPanelComponent implements OnChanges, OnInit {
 
     this.maxBet = this.playerChipCount + mySeatCommitted;
     this.minBet = Math.min(this.minBet, this.maxBet);
-    this.betAmount = this.clampBet(this.betAmount || this.defaultBetAmount);
+    // The call level is the one value below the minimum raise that the box may hold: it is
+    // where the box starts when facing a bet, and it must survive later table updates.
+    if (this.betAmount !== this.callLevel) {
+      this.betAmount = this.clampBet(this.betAmount || this.defaultBetAmount);
+    }
   }
 
-  /** Default seed for the bet/raise input — the smallest legal action, clamped to the player's
-   *  stack so a short stack auto-shoves rather than producing an illegal value. */
+  /** What the bet box shows when the action arrives: the level to call when facing a bet,
+   *  otherwise the smallest legal bet (one big blind when nothing is open). */
   private get defaultBetAmount(): number {
-    return this.minBet;
+    return this.callLevel ?? this.minBet;
+  }
+
+  /** The bet level this seat has to match, in the same "to" terms as a raise; capped to the
+   *  stack. Null when there is nothing to call. */
+  private get callLevel(): number | null {
+    if (!this.hasBetToCall) return null;
+    return Math.min(this.tableState?.currentBet ?? 0, this.maxBet);
   }
 
   private get mySeatCurrentBetAmount(): number {
@@ -202,22 +397,5 @@ export class ActionPanelComponent implements OnChanges, OnInit {
 
   private clampBet(value: number): number {
     return Math.max(this.minBet, Math.min(value, this.maxBet));
-  }
-
-  private readStoredStepUnit(): StepUnit | null {
-    try {
-      const value = localStorage.getItem(STEP_UNIT_STORAGE_KEY);
-      return value === 'BB' || value === 'SB' ? value : null;
-    } catch {
-      return null;
-    }
-  }
-
-  private persistStepUnit(unit: StepUnit): void {
-    try {
-      localStorage.setItem(STEP_UNIT_STORAGE_KEY, unit);
-    } catch {
-      // ignore persistence failures (e.g. storage quota, private mode)
-    }
   }
 }
