@@ -92,6 +92,8 @@ export interface Table {
   handNumber: number;
   phaseStartedAt: string | null;
   actionDeadline: string | null;
+  /** While the table waits for busted players to rebuy, when that wait ends. */
+  rebuyDeadline: string | null;
   communityCards: Card[];
   pots: Pot[];
 }

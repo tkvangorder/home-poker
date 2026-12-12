@@ -29,6 +29,19 @@ public class CommandSerializationTest {
   }
 
   @Test
+  void testGiveUpSeatSerialization() {
+    GiveUpSeat command = new GiveUpSeat("gameId", TestUtils.testUser());
+    String json = JsonUtils.toJson(command, objectMapper);
+    assertThat(json).contains("\"commandId\":\"give-up-seat\"").doesNotContain("user");
+    GameCommand deserialized = JsonUtils.jsonToObject(json, GameCommand.class, objectMapper);
+    assertThat(deserialized).isInstanceOf(GiveUpSeat.class);
+    assert deserialized != null;
+    assertThat(deserialized.commandId()).isEqualTo("give-up-seat");
+    assertThat(deserialized.gameId()).isEqualTo("gameId");
+    assertThat(deserialized.user()).isNull();
+  }
+
+  @Test
   void testGetGameStateSerialization() {
     GetGameState command = new GetGameState("gameId", TestUtils.testUser());
     String json = JsonUtils.toJson(command, objectMapper);

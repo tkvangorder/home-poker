@@ -78,4 +78,41 @@ describe('BuyInDialogComponent', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('out of chips');
   });
+
+  it('shows a busted player how long the table will hold their seat', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-12T12:00:00Z'));
+    try {
+      fixture.componentRef.setInput('reason', 'rebuy');
+      fixture.componentRef.setInput('rebuyDeadline', '2026-12-12T12:00:30Z');
+      fixture.detectChanges();
+
+      const text: string = fixture.nativeElement.textContent;
+      expect(text).toContain('holding the next hand for you');
+      expect(text).toContain('30s');
+      expect(text).toContain('give up your seat');
+    } finally {
+      fixture.destroy();
+      jest.useRealTimers();
+    }
+  });
+
+  it('shows no countdown when nobody is waiting on the player', () => {
+    fixture.componentRef.setInput('reason', 'rebuy');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-countdown')).toBeNull();
+    expect(component.explanation).toContain('or stay and watch');
+  });
+
+  it('words the dialog for an add-on, with a cancel instead of "just watch"', () => {
+    fixture.componentRef.setInput('reason', 'add-on');
+    setMax(4000);
+    const text: string = fixture.nativeElement.textContent;
+    expect(text).toContain('Add-on');
+    expect(text).toContain('Cancel');
+    expect(text).not.toContain('Just watch');
+    expect(component.submitLabel).toBe('Add $40');
+    component.amount = 50;
+    expect(component.problem).toBe('The most you can add is $40.');
+  });
 });

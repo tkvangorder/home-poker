@@ -19,7 +19,7 @@ describe('TableSoundDirector', () => {
     jest.useFakeTimers();
     events$ = new Subject<GameEvent>();
     players$ = new BehaviorSubject(new Map<string, PlayerState>([
-      ['me', { userId: 'me', displayName: 'Me', chipCount: 1000, tableId: 't1', seatPosition: 1 }],
+      ['me', { userId: 'me', displayName: 'Me', chipCount: 1000, tableId: 't1', seatPosition: 1, buyInTotal: 1000 }],
     ]));
     played = [];
     TestBed.configureTestingModule({

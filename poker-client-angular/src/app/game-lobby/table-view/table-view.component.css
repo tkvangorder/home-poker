@@ -2,3 +2,53 @@
   /* Matches the room the Phaser scene paints, so nothing flashes before it draws. */
   background: #0a0605;
 }
+
+/* Notice in the middle of the felt, which is empty between hands. Card-room palette
+   (see phaser-table/table-theme.ts), whatever the app theme. */
+.rebuy-wait {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  pointer-events: none;
+}
+
+.rebuy-wait__plate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: min(26rem, 80%);
+  padding: 0.75rem 1.5rem 0.85rem;
+  border: 1px solid rgba(233, 196, 106, 0.65);
+  border-radius: 0.75rem;
+  background: rgba(18, 11, 7, 0.88);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  color: #f6efe0;
+  text-align: center;
+}
+
+.rebuy-wait__label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #e9c46a;
+}
+
+.rebuy-wait__text {
+  font-size: 1rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.rebuy-wait__clock {
+  font-family: "Alfa Slab One", Rockwell, Georgia, serif;
+  font-size: 1.6rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: #ffe29a;
+}

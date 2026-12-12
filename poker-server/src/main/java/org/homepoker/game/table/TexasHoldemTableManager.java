@@ -4,6 +4,7 @@ import org.homepoker.game.GameContext;
 import org.homepoker.game.GameSettings;
 import org.homepoker.lib.exception.ValidationException;
 import org.homepoker.model.command.*;
+import org.homepoker.model.event.game.PlayerUnseated;
 import org.homepoker.model.event.table.*;
 import org.homepoker.model.game.*;
 import org.homepoker.model.game.Seat.SeatCard;
@@ -133,40 +134,93 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
       return;
     }
 
+    // A busted player still holding a seat (e.g. the game was paused right after they lost
+    // their chips) gets the rebuy window before play carries on without them.
+    if (!seatsAwaitingRebuy().isEmpty()) {
+      startRebuyWindow(game, gameContext);
+      return;
+    }
+
     int activeCount = countActivePlayers();
     if (activeCount >= 2) {
-      // Skip PREDEAL for now and go directly to DEAL
       setHandPhase(HandPhase.DEAL, game, gameContext);
       transitionFromDeal(game, gameContext);
     }
   }
 
+  /**
+   * Holds the next deal while busted players decide whether to rebuy. The table moves to
+   * {@code PREDEAL} and stays there until every busted player has chips again or
+   * {@code predealTimeSeconds} pass.
+   */
+  private void startRebuyWindow(Game<T> game, GameContext gameContext) {
+    Instant now = Instant.now();
+    Instant deadline = now.plusSeconds(gameSettings().predealTimeSeconds());
+    setHandPhase(HandPhase.PREDEAL, game, gameContext);
+    table.phaseStartedAt(now);
+    table.rebuyDeadline(deadline);
+
+    List<String> userIds = new ArrayList<>();
+    for (int position : seatsAwaitingRebuy()) {
+      userIds.add(table.seatAt(position).player().userId());
+    }
+    gameContext.queueEvent(new WaitingForRebuys(now, 0L, game.id(), table.id(), userIds, deadline));
+    gameContext.forceUpdate(true);
+  }
+
   private void transitionFromPredeal(Game<T> game, GameContext gameContext) {
-    Instant phaseStarted = table.phaseStartedAt();
-    if (phaseStarted == null) {
-      table.phaseStartedAt(Instant.now());
+    // The game is pausing or ending: stop here. Nobody loses a seat while play is stopped;
+    // the rebuy window starts over when the table resumes.
+    if (table.status() == Table.Status.PAUSE_AFTER_HAND) {
+      table.rebuyDeadline(null);
+      table.phaseStartedAt(null);
+      table.status(Table.Status.PAUSED);
+      setHandPhase(HandPhase.WAITING_FOR_PLAYERS, game, gameContext);
+      gameContext.queueEvent(new TableStatusChanged(
+          Instant.now(), 0L, game.id(), table.id(), Table.Status.PAUSE_AFTER_HAND, Table.Status.PAUSED));
+      gameContext.forceUpdate(true);
       return;
     }
 
-    boolean timerExpired = phaseStarted.plusSeconds(gameSettings().predealTimeSeconds()).isBefore(Instant.now());
-    boolean noBuyingInPlayers = noBuyingInPlayers();
-
-    if (timerExpired || noBuyingInPlayers) {
-      // Activate JOINED_WAITING players
-      activateWaitingPlayers();
-
-      int activeCount = countActivePlayers();
-      if (activeCount >= 2) {
-        table.phaseStartedAt(null);
-        setHandPhase(HandPhase.DEAL, game, gameContext);
-        transitionFromDeal(game, gameContext);
-      } else {
-        table.phaseStartedAt(null);
-        setHandPhase(HandPhase.WAITING_FOR_PLAYERS, game, gameContext);
-        gameContext.queueEvent(new WaitingForPlayers(
-            Instant.now(), 0L, game.id(), table.id(), activeCount, countSeatedPlayers()));
-      }
+    Instant deadline = table.rebuyDeadline();
+    if (deadline == null) {
+      // A table restored in PREDEAL from before the deadline was recorded.
+      startRebuyWindow(game, gameContext);
+      return;
     }
+
+    List<Integer> awaitingRebuy = seatsAwaitingRebuy();
+    boolean timerExpired = deadline.isBefore(Instant.now());
+    if (!awaitingRebuy.isEmpty() && !timerExpired) {
+      return;
+    }
+
+    // Time is up: anyone still without chips gives up their seat. They stay in the game
+    // and are seated again if they buy in later.
+    for (int position : awaitingRebuy) {
+      Seat seat = table.seatAt(position);
+      Player player = seat.player();
+      seat.status(Seat.Status.EMPTY);
+      seat.player(null);
+      player.tableId(null);
+      gameContext.queueEvent(new PlayerUnseated(
+          Instant.now(), 0L, game.id(), player.userId(), table.id(), position));
+    }
+
+    table.rebuyDeadline(null);
+    table.phaseStartedAt(null);
+    activateWaitingPlayers();
+
+    int activeCount = countActivePlayers();
+    if (activeCount >= 2) {
+      setHandPhase(HandPhase.DEAL, game, gameContext);
+      transitionFromDeal(game, gameContext);
+    } else {
+      setHandPhase(HandPhase.WAITING_FOR_PLAYERS, game, gameContext);
+      gameContext.queueEvent(new WaitingForPlayers(
+          Instant.now(), 0L, game.id(), table.id(), activeCount, countSeatedPlayers()));
+    }
+    gameContext.forceUpdate(true);
   }
 
   private void transitionFromDeal(Game<T> game, GameContext gameContext) {
@@ -448,9 +502,9 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
     }
 
     // Determine next phase
-    if (hasBuyingInPlayers()) {
-      setHandPhase(HandPhase.PREDEAL, game, gameContext);
-      table.phaseStartedAt(Instant.now());
+    if (!seatsAwaitingRebuy().isEmpty()) {
+      // Hold the deal while the busted players decide whether to rebuy
+      startRebuyWindow(game, gameContext);
     } else {
       int activeCount = countActivePlayers();
       if (activeCount >= 2) {
@@ -1035,6 +1089,7 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
     table.smallBlindPosition(null);
     table.bigBlindPosition(null);
     table.phaseStartedAt(null);
+    table.rebuyDeadline(null);
   }
 
   private void activateWaitingPlayers() {
@@ -1182,17 +1237,19 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
     return true;
   }
 
-  private boolean noBuyingInPlayers() {
-    for (Seat seat : table.seats()) {
-      if (seat.player() != null && seat.player().status() == PlayerStatus.BUYING_IN) {
-        return false;
+  /**
+   * The 1-indexed positions of seated players who are out of chips and have yet to rebuy.
+   */
+  private List<Integer> seatsAwaitingRebuy() {
+    List<Integer> positions = new ArrayList<>();
+    int size = table.seats().size();
+    for (int pos = 1; pos <= size; pos++) {
+      Player player = table.seatAt(pos).player();
+      if (player != null && player.status() == PlayerStatus.BUYING_IN && player.chipCount() <= 0) {
+        positions.add(pos);
       }
     }
-    return true;
-  }
-
-  private boolean hasBuyingInPlayers() {
-    return !noBuyingInPlayers();
+    return positions;
   }
 
   // ========== Blind / Chip Helpers ==========

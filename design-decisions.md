@@ -122,8 +122,15 @@ A forensic, god-view recording of every event, for admins to review hands.
   - It is rendered inline by the lobby rather than through `ModalService`, because it needs live inputs (the maximum, the game status) and closes itself when the server confirms the chips.
 - **When it shows is one pure, tested rule**, `buyInPrompt()`:
   - Only in `SEATING`, `ACTIVE` or `PAUSED`, the states in which the server accepts a buy-in. A player who joins a `SCHEDULED` game is asked as soon as seating opens.
-  - A seated player with no chips is also asked (worded as a rebuy), but only once the hand is over or they are waiting. Mid-hand, zero chips means all in.
+  - A seated player with no chips is also asked (worded as a rebuy), but only once the hand is over (including `PREDEAL`, the wait for rebuys) or they are waiting. Mid-hand, zero chips means all in.
 - **Showdown winnings are credited to the stack on `showdown-result`** in `game-state.service.ts`, instead of waiting for the next `hand-started`. Without that, a player who won while all in would look busted between hands and be offered a rebuy. `hand-started` remains authoritative.
+- **A bust holds the whole table, for at most 30 seconds.**
+  - The server keeps the table in `PREDEAL` until every busted player has bought in or `Table.rebuyDeadline` passes, and says so with `waiting-for-rebuys`. It deals the moment the last one rebuys.
+  - Everyone sees who the table is waiting for and a countdown, in a plate in the middle of the felt (`table-view`). The busted player sees the same countdown in the rebuy dialog. The reason for the delay should never be a mystery to the players who still have chips.
+  - A player who lets the time run out is removed from their seat (`player-unseated`) but stays in the game. To the client they are now the same as someone who joined and has not bought in: the dialog rewords itself to "Take a seat", and the "Buy in" button stays in the header. Before this, a busted player kept the seat indefinitely and the table paused again after every hand.
+  - "Just watch" gives the seat up at once (`give-up-seat`), so nobody waits out the clock for someone who has decided. It is a separate command from `leave-game` because leaving marks the player `OUT` and announces that they left; a watcher is still in the game and can buy back in.
+  - The dialog can be dismissed before the wait starts (it opens during the hand review, when the seat is still part of the hand and the server would refuse). The lobby therefore sends `give-up-seat` when both things are true, in whichever order they happen: the player chose to watch, and their table is waiting on them (`shouldGiveUpSeat`).
+  - The deadline lives on the table, not only in the event, so a refresh mid-wait (table snapshot) still shows it. Pausing the game during the wait unseats nobody; the window restarts on resume.
 - **The admin's Start Game button is replaced by a sentence** saying how many more players have to buy in, until two are seated. The leaderboard marks players without a seat as "Watching".
 
 ### Phaser table renderer

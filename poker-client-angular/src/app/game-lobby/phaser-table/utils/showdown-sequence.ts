@@ -1,5 +1,6 @@
 import { PotResult } from '../../../game/game-events';
 import { Card } from '../../../poker/poker-models';
+import { formatChips } from '../table-theme';
 
 /** One winning hand to present on the table. A split pot produces one stage per winner. */
 export interface ShowdownStage {
@@ -19,10 +20,6 @@ export interface ShowdownStage {
 }
 
 const MAX_DESC_CHARS = 40;
-
-function formatCents(cents: number): string {
-  return '$' + (cents / 100).toFixed(2);
-}
 
 /**
  * Build the ordered list of stages from a showdown's pot results.
@@ -74,7 +71,7 @@ export function stageCaption(stage: ShowdownStage): string {
 
 /** Banner amount: the chips this winner collects from this pot. */
 export function stageAmount(stage: ShowdownStage): string {
-  return formatCents(stage.amount);
+  return formatChips(stage.amount);
 }
 
 /** Banner detail line: the hand description, truncated. Empty for fold-wins. */

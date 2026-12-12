@@ -7,6 +7,19 @@
     />
   }
 
+  <!-- The next deal is on hold for players who are out of chips -->
+  @if (rebuyText; as text) {
+    <div class="rebuy-wait">
+      <div class="rebuy-wait__plate">
+        <span class="rebuy-wait__label">Hand on hold</span>
+        <span class="rebuy-wait__text" role="status">{{ text }}</span>
+        <span class="rebuy-wait__clock" aria-label="Time left">
+          <app-countdown [deadline]="tableState!.rebuy!.deadline" />
+        </span>
+      </div>
+    </div>
+  }
+
   @if (showOverlay) {
     <div class="absolute inset-0 bg-black/60 flex items-center justify-center z-50 rounded-lg">
       <div class="text-center">

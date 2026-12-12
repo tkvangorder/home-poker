@@ -21,7 +21,19 @@ export interface BuyInPromptInput {
 /** Game states in which the server accepts a buy-in. */
 const BUY_IN_OPEN: ReadonlyArray<GameStatus | null> = ['SEATING', 'ACTIVE', 'PAUSED'];
 /** Table phases in which no hand is being played, so zero chips means busted rather than all-in. */
-const BETWEEN_HANDS: ReadonlyArray<HandPhase | null> = [null, 'WAITING_FOR_PLAYERS', 'HAND_COMPLETE'];
+const BETWEEN_HANDS: ReadonlyArray<HandPhase | null> = [null, 'WAITING_FOR_PLAYERS', 'PREDEAL', 'HAND_COMPLETE'];
+
+/**
+ * Whether to tell the server that the local player gives up their seat. True when
+ * they chose "Just watch" and their table is holding the next hand for their rebuy,
+ * whichever of the two came first, so nobody waits out the clock for them.
+ *
+ * @param rebuyDeadline when the table stops waiting for the local player, or null if it is not
+ * @param sentFor the deadline of the wait we already answered, so each wait is answered once
+ */
+export function shouldGiveUpSeat(watching: boolean, rebuyDeadline: string | null, sentFor: string | null): boolean {
+  return watching && rebuyDeadline != null && rebuyDeadline !== sentFor;
+}
 
 export function buyInPrompt(input: BuyInPromptInput): BuyInPrompt {
   const { gameStatus, player, tablePhase, seatStatus } = input;

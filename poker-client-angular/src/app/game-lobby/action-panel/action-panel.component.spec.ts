@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { SimpleChange } from '@angular/core';
 
 import { ActionPanelComponent } from './action-panel.component';
-import { STEP_UNIT_STORAGE_KEY } from './bet-format';
+import { SETTINGS_STORAGE_KEY, STEP_UNIT_STORAGE_KEY } from './bet-format';
 import { TableState } from '../../game/game-state.service';
 import { PlayerAction } from '../../game/game-commands';
 
@@ -30,6 +30,7 @@ function tableState(overrides: Partial<TableState>): TableState {
     currentBet: 50,
     minimumRaise: 50,
     actionSeq: 0,
+    rebuy: null,
     ...overrides,
   };
 }
@@ -458,19 +459,41 @@ describe('ActionPanelComponent', () => {
       cmp.setStepUnit('SB');
       expect(cmp.stepCents).toBe(25);
 
-      const box = document.createElement('input');
-      box.value = '2.5';
-      cmp.onCustomStepInput(box);
+      // Default custom step is $1.00 = 4 small blinds; each arrow click is one small blind.
+      cmp.bumpCustomStep(1);
       expect(cmp.settings.stepUnit).toBe('CUSTOM');
-      expect(cmp.stepCents).toBe(250);
+      expect(cmp.stepCents).toBe(125);
 
       const cmp2 = TestBed.createComponent(ActionPanelComponent).componentInstance;
       expect(cmp2.settings.stepUnit).toBe('CUSTOM');
-      expect(cmp2.stepCents).toBe(250);
+      expect(cmp2.settings.customStepCents).toBe(125);
+    });
+
+    it('keeps the custom step to whole small blinds, and never below one', () => {
+      setInputs(fixture, cmp, ts, 1000, 3);
+      cmp.setStepUnit('CUSTOM');
+      for (let i = 0; i < 10; i++) cmp.bumpCustomStep(-1);
+      expect(cmp.stepCents).toBe(25);
+    });
+
+    it('snaps a custom step saved before (e.g. $1.06) to the nearest small blind', () => {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ stepUnit: 'CUSTOM', customStepCents: 106 }));
+      TestBed.resetTestingModule();
+      const fixture2 = TestBed.createComponent(ActionPanelComponent);
+      setInputs(fixture2, fixture2.componentInstance, ts, 1000, 3);
+      expect(fixture2.componentInstance.stepCents).toBe(100);
+    });
+
+    it('shows the custom step in the chosen unit', () => {
+      setInputs(fixture, cmp, ts, 1000, 3);
+      cmp.setStepUnit('CUSTOM');
+      cmp.setDisplay('BB');
+      expect(cmp.fmtFull(cmp.customStepCents)).toBe('2 BB');
     });
 
     it('carries over a step unit saved by the older panel', () => {
       localStorage.setItem(STEP_UNIT_STORAGE_KEY, 'SB');
+      TestBed.resetTestingModule(); // a fresh app start: settings are read from storage again
       const cmp2 = TestBed.createComponent(ActionPanelComponent).componentInstance;
       expect(cmp2.settings.stepUnit).toBe('SB');
     });
@@ -534,7 +557,33 @@ describe('ActionPanelComponent', () => {
       type('3.5');
       expect(cmp.betAmount).toBe(175);
       expect(cmp.fmt(175)).toBe('3.5 BB');
-      expect(cmp.fmtSub(175)).toBe('$1.75');
+    });
+
+    it('shows only big blinds, with no dollars alongside, in big-blind mode', () => {
+      setInputs(fixture, cmp, { ...ts, callAmount: 50 }, 1000, 3);
+      cmp.setDisplay('BB');
+      expect(cmp.fmtSub(175)).toBe('');
+      expect(cmp.fmtFull(175)).toBe('3.5 BB');
+      fixture.detectChanges();
+      const text = (fixture.nativeElement as HTMLElement).querySelector('.flex.flex-col')!.textContent ?? '';
+      expect(text).toContain('Call 1 BB');
+      expect(text).not.toContain('$');
+    });
+
+    it('shows only dollars in dollars mode', () => {
+      setInputs(fixture, cmp, { ...ts, callAmount: 50 }, 1000, 3);
+      cmp.setDisplay('DOLLARS');
+      fixture.detectChanges();
+      const text = (fixture.nativeElement as HTMLElement).querySelector('.flex.flex-col')!.textContent ?? '';
+      expect(text).toContain('Call $0.50');
+      expect(text).not.toContain('BB');
+    });
+
+    it('keeps a second panel on the page in step with the setting', () => {
+      const other = TestBed.createComponent(ActionPanelComponent).componentInstance;
+      cmp.setDisplay('BB');
+      expect(other.settings.display).toBe('BB');
+      expect(other.betInBlinds).toBe(true);
     });
 
     it('shows big blinds beside dollars in "both" mode', () => {
@@ -545,6 +594,33 @@ describe('ActionPanelComponent', () => {
       fixture.detectChanges();
       const raise: HTMLElement = fixture.nativeElement.querySelector('.action-btn--raise');
       expect(raise.textContent?.replace(/\s+/g, ' ').trim()).toBe('Raise To $1.00 (2 BB)');
+    });
+  });
+
+  describe('add-on button', () => {
+    const ts = tableState({ actionPosition: 1 });
+    const button = (): HTMLButtonElement | null =>
+      (fixture.nativeElement as HTMLElement).querySelector('.panel-settings__add-on');
+
+    it('sits beside the settings for a seated player with chips, and asks for an add-on', () => {
+      setInputs(fixture, cmp, ts, 1000, 3);
+      const asked = jest.fn();
+      cmp.addOn.subscribe(asked);
+      expect(button()!.title).toBe('Add-on');
+      button()!.click();
+      expect(asked).toHaveBeenCalledTimes(1);
+    });
+
+    it('is disabled at the maximum buy-in', () => {
+      cmp.maxBuyIn = 1000;
+      setInputs(fixture, cmp, ts, 1000, 3);
+      expect(button()!.disabled).toBe(true);
+      expect(button()!.title).toContain('maximum buy-in');
+    });
+
+    it('is not shown to a spectator or to a player with no chips', () => {
+      setInputs(fixture, cmp, ts, 0, 3);
+      expect(button()).toBeNull();
     });
   });
 });

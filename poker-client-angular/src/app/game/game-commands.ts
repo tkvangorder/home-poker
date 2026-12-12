@@ -68,6 +68,12 @@ export interface LeaveGameCommand {
   gameId: string;
 }
 
+/** A seated player who is out of chips gives up their seat instead of rebuying; they stay in the game. */
+export interface GiveUpSeatCommand {
+  commandId: 'give-up-seat';
+  gameId: string;
+}
+
 export interface GetGameStateCommand {
   commandId: 'get-game-state';
   gameId: string;
@@ -121,6 +127,7 @@ export type GameCommand =
   | EndGameCommand
   | BuyInCommand
   | LeaveGameCommand
+  | GiveUpSeatCommand
   | PlayerActionCommand
   | PlayerIntentCommand
   | ShowCardsCommand

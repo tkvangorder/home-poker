@@ -1,4 +1,5 @@
 import { TableState } from '../../../game/game-state.service';
+import { formatChips } from '../table-theme';
 
 export type BadgeKind =
   | 'none'
@@ -41,13 +42,10 @@ export function badgeTextColor(kind: BadgeKind): string {
   return KIND_TEXT_COLORS[kind];
 }
 
-function formatCents(cents: number): string {
-  return '$' + (cents / 100).toFixed(2);
-}
-
 export function computeBadgeState(
   seatPosition: number,
   tableState: TableState | null,
+  formatCents: (cents: number) => string = formatChips,
 ): BadgeState {
   if (!tableState) return NONE;
 

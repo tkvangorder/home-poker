@@ -11,6 +11,7 @@ import lombok.Builder;
  * @param seatingTimeSeconds The number of seconds (prior to the start of the game) that players can join the game
  * @param actionTimeSeconds The number of seconds that players have to make an action when it is their turn
  * @param reviewHandTimeSeconds The number of seconds that players have to review hand results (and show their cards)
+ * @param predealTimeSeconds The number of seconds a table holds the next deal for busted players to rebuy before they lose their seats
  * @param disconnectGraceSeconds Seconds a player can be disconnected before being auto-removed from the game
  */
 @Builder
@@ -35,7 +36,7 @@ public record GameSettings(
       .seatingTimeSeconds(60)
       .actionTimeSeconds(30)
       .reviewHandTimeSeconds(8)
-      .predealTimeSeconds(15)
+      .predealTimeSeconds(30)
       .tableMergeGraceSeconds(60)
       .disconnectGraceSeconds(120)
       .allowPostToPlay(true)

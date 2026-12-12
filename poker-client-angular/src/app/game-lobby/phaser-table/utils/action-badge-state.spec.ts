@@ -26,6 +26,7 @@ function makeTableState(overrides: Partial<TableState> = {}): TableState {
     currentBet: 0,
     minimumRaise: 0,
     actionSeq: 0,
+    rebuy: null,
     ...overrides,
   };
 }

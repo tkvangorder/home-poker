@@ -221,6 +221,22 @@ Player leaves the game. If a hand is in progress, the leave takes effect after t
 
 ---
 
+#### GiveUpSeat
+
+A seated player who is out of chips gives up their seat instead of rebuying. The seat is freed immediately, so a table that is holding the next deal for them (`WaitingForRebuys`) stops waiting. Unlike `LeaveGame`, the player stays in the game without a seat, and a later `BuyIn` seats them again.
+
+| Field    | Type   | Description       |
+|----------|--------|-------------------|
+| `gameId` | String | Target game ID    |
+| `user`   | User   | (server-injected) |
+
+**commandId:** `give-up-seat`
+**Accepted in states:** any, as long as the player is seated, has no chips, and is not in a hand in progress (seat status `JOINED_WAITING`)
+**Rejected when:** the player has no seat, is still in the current hand (wait until it is over), or has chips (use `LeaveGame`)
+**Emits:** `PlayerUnseated`
+
+---
+
 #### GetGameState
 
 Requests a snapshot of the current game state. The server responds with a `GameSnapshot` user event sent only to the requesting user.
@@ -428,6 +444,23 @@ A player was assigned to a seat at a table. Emitted during initial seating (SCHE
 
 ---
 
+#### PlayerUnseated
+
+A player who ran out of chips left their seat: either they gave it up (`GiveUpSeat`) or they did not rebuy before the table's rebuy deadline (see `WaitingForRebuys`). The player is still in the game, without a seat or table; a later `BuyIn` seats them again (`PlayerSeated`).
+
+| Field            | Type    | Description                              |
+|------------------|---------|------------------------------------------|
+| `timestamp`      | Instant | When the player was removed from the seat |
+| `sequenceNumber` | long    | Game-stream sequence number              |
+| `gameId`         | String  | Game ID                                  |
+| `userId`         | String  | Player who lost their seat               |
+| `tableId`        | String  | Table the player was removed from        |
+| `seatPosition`   | int     | 1-indexed seat position they gave up     |
+
+**eventType:** `player-unseated`
+
+---
+
 #### PlayerMovedTables
 
 A player was reassigned to a different table during table balancing. Only emitted when the player's table actually changes.
@@ -557,6 +590,23 @@ The table is in `WAITING_FOR_PLAYERS` because there are not enough eligible play
 | `seatedPlayers`  | int     | Number of non-empty seats at the table                   |
 
 **eventType:** `waiting-for-players`
+
+---
+
+#### WaitingForRebuys
+
+The table is holding the next deal because one or more seated players are out of chips. Emitted as the table enters `PREDEAL` (after `HandPhaseChanged`). The table deals the next hand as soon as every listed player has bought in (`PlayerBuyIn`) or given up their seat (`GiveUpSeat`). If `deadline` passes first, each player still without chips is removed from their seat (`PlayerUnseated`) and play continues without them. The wait is 30 seconds.
+
+| Field            | Type         | Description                                          |
+|------------------|--------------|------------------------------------------------------|
+| `timestamp`      | Instant      | When the wait began                                  |
+| `sequenceNumber` | long         | Per-table stream sequence number                     |
+| `gameId`         | String       | Game ID                                              |
+| `tableId`        | String       | Table ID                                             |
+| `userIds`        | List<String> | Seated players the table is waiting on               |
+| `deadline`       | Instant      | When the wait ends and players without chips lose their seats |
+
+**eventType:** `waiting-for-rebuys`
 
 ---
 
@@ -882,6 +932,7 @@ The `Table` object represents the full state of a poker table. It is nested with
 | `handNumber`         | int          | No       | Monotonically increasing hand counter     |
 | `phaseStartedAt`     | Instant      | Yes      | When the current phase began              |
 | `actionDeadline`     | Instant      | Yes      | Deadline for the current player to act    |
+| `rebuyDeadline`      | Instant      | Yes      | Set during `PREDEAL`: when the table stops waiting for busted players to rebuy (see `WaitingForRebuys`) |
 | `communityCards`     | List<Card>   | No       | Community cards dealt so far              |
 | `pots`               | List<Pot>    | No       | Current pot(s) in play                    |
 

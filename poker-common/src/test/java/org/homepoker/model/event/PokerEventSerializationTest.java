@@ -2,7 +2,9 @@ package org.homepoker.model.event;
 
 import org.homepoker.model.event.game.PlayerDisconnected;
 import org.homepoker.model.event.game.PlayerReconnected;
+import org.homepoker.model.event.game.PlayerUnseated;
 import org.homepoker.model.event.table.BlindPosted;
+import org.homepoker.model.event.table.WaitingForRebuys;
 import org.homepoker.model.event.user.ProfilePictures;
 import org.homepoker.model.game.BlindType;
 import org.junit.jupiter.api.Test;
@@ -10,6 +12,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -81,5 +84,37 @@ class PokerEventSerializationTest {
     PlayerReconnected parsed = objectMapper.readValue(json, PlayerReconnected.class);
     assertThat(parsed).isEqualTo(original);
     assertThat(parsed.sequenceNumber()).isEqualTo(8L);
+  }
+
+  @Test
+  void waitingForRebuysRoundTripsWithSequenceNumber() {
+    WaitingForRebuys original = new WaitingForRebuys(
+        Instant.parse("2026-12-12T12:00:00Z"),
+        7L,
+        "g1",
+        "t1",
+        List.of("alice", "bob"),
+        Instant.parse("2026-12-12T12:00:30Z")
+    );
+    String json = objectMapper.writeValueAsString(original);
+    WaitingForRebuys parsed = objectMapper.readValue(json, WaitingForRebuys.class);
+    assertThat(parsed).isEqualTo(original);
+    assertThat(parsed.sequenceNumber()).isEqualTo(7L);
+  }
+
+  @Test
+  void playerUnseatedRoundTripsWithSequenceNumber() {
+    PlayerUnseated original = new PlayerUnseated(
+        Instant.parse("2026-12-12T12:00:30Z"),
+        9L,
+        "g1",
+        "alice",
+        "t1",
+        4
+    );
+    String json = objectMapper.writeValueAsString(original);
+    PlayerUnseated parsed = objectMapper.readValue(json, PlayerUnseated.class);
+    assertThat(parsed).isEqualTo(original);
+    assertThat(parsed.sequenceNumber()).isEqualTo(9L);
   }
 }

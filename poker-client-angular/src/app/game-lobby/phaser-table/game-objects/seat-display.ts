@@ -387,6 +387,10 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
     this.stackText.setFontSize(s.stackSize);
     this.stackText.setColor(view.isFolded ? FOLDED_TEXT_COLOR : STACK_COLOR);
     this.stackText.setText(view.chipCount != null ? formatChips(view.chipCount) : '');
+    // "$123.45 (246.9 BB)" is long: shrink it to the plate rather than cut digits off.
+    for (let size = s.stackSize; this.stackText.width > textW && size > 8; size--) {
+      this.stackText.setFontSize(size - 1);
+    }
     this.stackText.setPosition(textX, plateY + s.nameSize * 0.62);
     this.stackText.setVisible(true);
 

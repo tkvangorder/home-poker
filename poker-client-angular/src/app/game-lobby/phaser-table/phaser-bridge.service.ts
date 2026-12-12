@@ -1,5 +1,6 @@
 import { BehaviorSubject } from 'rxjs';
 import { TableState, PlayerState } from '../../game/game-state.service';
+import { AmountDisplay } from '../action-panel/bet-format';
 
 export class PhaserBridgeService {
   readonly tableState$ = new BehaviorSubject<TableState | null>(null);
@@ -7,6 +8,13 @@ export class PhaserBridgeService {
   readonly currentUserId$ = new BehaviorSubject<string>('');
   /** Profile picture URLs by user ID, for the players who have one. */
   readonly pictures$ = new BehaviorSubject<ReadonlyMap<string, string>>(new Map());
+
+  /** The player's "show amounts in" setting: dollars, big blinds or both. */
+  readonly amountDisplay$ = new BehaviorSubject<AmountDisplay>('DOLLARS');
+
+  updateAmountDisplay(display: AmountDisplay): void {
+    if (display !== this.amountDisplay$.value) this.amountDisplay$.next(display);
+  }
 
   updateTableState(state: TableState | null): void {
     this.tableState$.next(state);
@@ -32,5 +40,6 @@ export class PhaserBridgeService {
     this.players$.complete();
     this.currentUserId$.complete();
     this.pictures$.complete();
+    this.amountDisplay$.complete();
   }
 }

@@ -61,9 +61,19 @@
             clip-rule="evenodd" />
         </svg>
       </button>
+      @if (game.players.length) {
+        <button class="btn btn-outline" type="button" (click)="openStacksReport(game)">Stacks Report</button>
+      }
     </div>
   </div>
 </div>
+@if (stacksReportOpen) {
+  <app-stacks-report
+    [players]="stackPlayers(game)"
+    [currentUserId]="currentUserId"
+    [subtitle]="game.name"
+    (closed)="stacksReportOpen = false" />
+}
 } @else {
 <div class="card bg-base-100 shadow-lg rounded-xl p-10 text-center">
   <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 mx-auto mb-3 text-base-content/20" fill="none"

@@ -537,6 +537,7 @@ describe('GameStateService', () => {
           handNumber: 7,
           phaseStartedAt: null,
           actionDeadline: null,
+          rebuyDeadline: null,
           communityCards: [],
           pots: [],
         },
@@ -630,6 +631,149 @@ describe('GameStateService', () => {
       ws.events$.next(gameSnapshot());
       ws.events$.next(handStarted([]));
       expect(blinds()).toEqual({ small: 5, big: 10 });
+    });
+  });
+
+  describe('waiting for rebuys', () => {
+    const DEADLINE = '2026-12-12T12:00:30Z';
+
+    function table() {
+      let result: import('./game-state.service').TableState | undefined;
+      service.getTableState(TABLE_ID).subscribe((t) => (result = t));
+      return result!;
+    }
+
+    function player(userId: string) {
+      let result: import('./game-state.service').PlayerState | undefined;
+      service.getPlayers().subscribe((players) => (result = players.get(userId)));
+      return result;
+    }
+
+    function waitingForRebuys(userIds: string[]): GameEvent {
+      return {
+        eventType: 'waiting-for-rebuys',
+        timestamp: '2026-12-12T12:00:00Z',
+        gameId: GAME_ID,
+        tableId: TABLE_ID,
+        userIds,
+        deadline: DEADLINE,
+      };
+    }
+
+    function buyIn(userId: string): GameEvent {
+      return {
+        eventType: 'player-buy-in',
+        timestamp: '2026-12-12T12:00:05Z',
+        gameId: GAME_ID,
+        userId,
+        amount: 5000,
+        newChipCount: 5000,
+      };
+    }
+
+    beforeEach(() => {
+      // Seats the players at the table; both then lose everything.
+      ws.events$.next(handStarted([seat(2, 'user-2', 0), seat(3, 'user-3', 0), seat(4, 'user-4', 500)]));
+    });
+
+    it('records who the table is waiting for and until when', () => {
+      ws.events$.next(waitingForRebuys(['user-2', 'user-3']));
+
+      expect(table().phase).toBe('PREDEAL');
+      expect(table().rebuy).toEqual({ deadline: DEADLINE, userIds: ['user-2', 'user-3'] });
+    });
+
+    it('stops waiting for a player once they buy in', () => {
+      ws.events$.next(waitingForRebuys(['user-2', 'user-3']));
+
+      ws.events$.next(buyIn('user-2'));
+      expect(table().rebuy).toEqual({ deadline: DEADLINE, userIds: ['user-3'] });
+
+      ws.events$.next(buyIn('user-3'));
+      expect(table().rebuy).toBeNull();
+    });
+
+    it('adds up everything a player has bought in for, for the stacks report', () => {
+      ws.events$.next(buyIn('user-2'));
+      ws.events$.next(buyIn('user-2'));
+      let buyInTotal: number | undefined;
+      service.getPlayers().subscribe((players) => (buyInTotal = players.get('user-2')?.buyInTotal));
+      expect(buyInTotal).toBe(10000);
+    });
+
+    it('takes a player who did not rebuy out of their seat but keeps them in the game', () => {
+      ws.events$.next(waitingForRebuys(['user-2']));
+
+      ws.events$.next({
+        eventType: 'player-unseated',
+        timestamp: '2026-12-12T12:00:30Z',
+        gameId: GAME_ID,
+        userId: 'user-2',
+        tableId: TABLE_ID,
+        seatPosition: 2,
+      });
+
+      expect(player('user-2')).toEqual(expect.objectContaining({ tableId: null, seatPosition: null }));
+      expect(table().seatSummaries.has(2)).toBe(false);
+      expect(table().seatSummaries.has(4)).toBe(true);
+      expect(table().rebuy).toBeNull();
+    });
+
+    it('ends the wait when the table moves on', () => {
+      ws.events$.next(waitingForRebuys(['user-2']));
+
+      ws.events$.next({
+        eventType: 'hand-phase-changed',
+        timestamp: '2026-12-12T12:00:30Z',
+        gameId: GAME_ID,
+        tableId: TABLE_ID,
+        oldPhase: 'PREDEAL',
+        newPhase: 'DEAL',
+      });
+
+      expect(table().rebuy).toBeNull();
+    });
+
+    it('picks the wait up from a table snapshot after a refresh', () => {
+      const seatOf = (userId: string, chipCount: number, status: string) => ({
+        status: 'JOINED_WAITING',
+        player: { user: { id: userId }, chipCount, status },
+        currentBetAmount: 0,
+        isAllIn: false,
+        cards: null,
+      });
+      ws.events$.next({
+        eventType: 'table-snapshot',
+        timestamp: '2026-12-12T12:00:10Z',
+        userId: 'user-4',
+        gameId: GAME_ID,
+        table: {
+          id: TABLE_ID,
+          seats: [seatOf('user-2', 0, 'BUYING_IN'), seatOf('user-3', 5000, 'ACTIVE'), seatOf('user-4', 500, 'ACTIVE')],
+          status: 'PLAYING',
+          handPhase: 'PREDEAL',
+          dealerPosition: 1,
+          actionPosition: null,
+          smallBlindPosition: null,
+          bigBlindPosition: null,
+          lastRaiserPosition: null,
+          currentBet: 0,
+          minimumRaise: 0,
+          handNumber: 1,
+          phaseStartedAt: '2026-12-12T12:00:00Z',
+          actionDeadline: null,
+          rebuyDeadline: DEADLINE,
+          communityCards: [],
+          pots: [],
+        },
+      } as unknown as GameEvent);
+
+      expect(table().rebuy).toEqual({ deadline: DEADLINE, userIds: ['user-2'] });
+    });
+
+    it('does not call the start of a hand PREDEAL, which would mean the deal is on hold', () => {
+      expect(table().phase).toBe('DEAL');
+      expect(table().rebuy).toBeNull();
     });
   });
 });

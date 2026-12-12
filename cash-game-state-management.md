@@ -100,6 +100,7 @@ When an admin pauses or ends a game, hands in progress are not interrupted mid-p
 | EndGame (admin) | Yes | Yes | Yes | Yes | No |
 | BuyIn | No | Yes | Yes | Yes | No |
 | LeaveGame | No | Yes | Yes | Yes | No |
+| GiveUpSeat (seated, no chips, not in a hand) | No | Yes | Yes | Yes | No |
 | Table commands | No | No | Yes | No | No |
 
 ### SEATING Phase Rules
@@ -547,8 +548,8 @@ During the review period, players can submit `ShowCards` commands to reveal thei
 Players whose `chipCount == 0` after the hand:
 - Set `Seat.status = JOINED_WAITING` (they remain seated but sit out).
 - Set `Player.status = BUYING_IN` to indicate they need to re-buy.
-- The player must submit a `BuyIn` command during `PREDEAL` (or later) to get more chips.
-- There is no auto-removal in cash games (players can re-buy at any time).
+- The table then waits in `PREDEAL` for them to submit a `BuyIn` command.
+- A player who does not rebuy before the wait ends is removed from their seat (section 8.2).
 
 #### 8.1.4 Clear Hand State
 
@@ -602,9 +603,24 @@ On each tick while in `PREDEAL`:
    seat (set seat to `EMPTY`) and assign them to a random empty seat on the target table with status `JOINED_WAITING`.
 
 3. **Check resolution**: PREDEAL is considered resolved when:
-   - No players have `Player.status == BUYING_IN`, OR the predeal timer has expired.
+   - No seated player is `BUYING_IN` with zero chips, OR `Table.rebuyDeadline` has passed.
    - All pending moves have been executed.
-   - (Players who haven't bought in by the timer expiration simply sit out the next hand.)
+
+4. **Unseat players who did not rebuy**: when the deadline passes, every seated player still `BUYING_IN` with zero
+   chips is removed from their seat (`Seat.status = EMPTY`, `Player.tableId = null`) and a `PlayerUnseated` event is
+   emitted for each. They stay in the game as a player without a seat, exactly like someone who joined and has not
+   bought in yet; a later `BuyIn` seats them again.
+
+A busted player can also end their own wait with the `GiveUpSeat` command, which unseats them the same way
+immediately. `LeaveGame` ends it too, but takes them out of the game.
+
+As implemented today, busted players are the only reason a table enters `PREDEAL`. On entry the table sets
+`Table.rebuyDeadline` and emits `WaitingForRebuys` (who it is waiting for, and the deadline) so clients can show the
+wait and count it down. A table in `WAITING_FOR_PLAYERS` that finds a busted player still seated (for example, the game
+was paused right after the hand) enters `PREDEAL` the same way.
+
+If the game is pausing or ending (`table.status == PAUSE_AFTER_HAND`) while the table is in `PREDEAL`, the table goes
+straight to `PAUSED` / `WAITING_FOR_PLAYERS` without unseating anyone. The rebuy window starts over on resume.
 
 #### 8.2.3 PREDEAL Exit
 
@@ -661,9 +677,9 @@ have passed their position while they were inactive. To prevent free-riding, the
 
 ### 8.3 PREDEAL Timer
 
-A new `predealTimeSeconds` setting on `GameSettings` controls how long the table waits in `PREDEAL`. Suggested default:
-**15 seconds**. This is long enough for a player to confirm a rebuy through the UI, but short enough to keep the game
-moving.
+The `predealTimeSeconds` setting on `GameSettings` controls how long the table waits in `PREDEAL`: **30 seconds**. The
+deadline is stored on the table (`Table.rebuyDeadline`) so that it survives a client refresh (it is in the table
+snapshot) and a server restart.
 
 If all pending actions resolve before the timer, `PREDEAL` advances immediately (no unnecessary waiting).
 
@@ -711,10 +727,12 @@ When transitioning from 3+ players to heads-up (a player busts/leaves):
 ### Player Busts in Cash Game
 
 - After losing all chips, the player's seat status becomes `JOINED_WAITING` and `Player.status = BUYING_IN`.
-- The table enters `PREDEAL`, giving the player a `predealTimeSeconds` window to submit a `BuyIn` command.
-- If they buy in during `PREDEAL`, they rejoin immediately for the next hand.
-- If they don't buy in before `PREDEAL` expires, they sit out (`JOINED_WAITING`) and can buy in at any later `PREDEAL`.
-- There is no auto-removal in cash games (players can re-buy at any time).
+- The table enters `PREDEAL` and holds the next deal, giving the player a `predealTimeSeconds` (30 s) window to submit
+  a `BuyIn` command. `WaitingForRebuys` tells every client who the table is waiting for.
+- If they buy in during `PREDEAL`, they rejoin immediately for the next hand. Once every busted player has bought in,
+  the hand is dealt without waiting for the timer.
+- If they don't buy in before the window ends, they are removed from their seat (`PlayerUnseated`) and play goes on.
+  They remain in the game and can buy in at any time to be seated again, possibly in a different seat.
 
 ### Command Arriving After Phase Change
 
@@ -794,7 +812,7 @@ This is game-level state (not per-table) because table merging is a cross-table 
 New field:
 
 ```java
-int predealTimeSeconds;          // Max time to wait in PREDEAL for buy-ins (default: 15)
+int predealTimeSeconds;          // Max time to wait in PREDEAL for buy-ins (default: 30)
 int tableMergeGraceSeconds;      // Grace period before merging excess tables (default: 60)
 boolean allowPostToPlay;         // Allow new arrivals to post a blind to play immediately (default: true)
 boolean requireMissedBlindPost;  // Returning players must post BB if blinds passed them (default: false)

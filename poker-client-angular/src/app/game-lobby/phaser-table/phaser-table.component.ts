@@ -17,6 +17,7 @@ import { BootScene } from './scenes/boot.scene';
 import { PokerTableScene } from './scenes/poker-table.scene';
 import { TableState, PlayerState } from '../../game/game-state.service';
 import { UserPictureService } from '../../user/user-picture.service';
+import { TableSettingsService } from '../table-settings.service';
 
 @Component({
   selector: 'app-phaser-table',
@@ -34,6 +35,10 @@ export class PhaserTableComponent implements AfterViewInit, OnChanges, OnDestroy
   private game: Phaser.Game | null = null;
   private bridge = new PhaserBridgeService();
   private readonly pictureService = inject(UserPictureService);
+  /** Amounts on the table follow the same dollars / blinds setting as the action panel. */
+  private readonly settingsSubscription = inject(TableSettingsService).settings$.subscribe((settings) =>
+    this.bridge.updateAmountDisplay(settings.display),
+  );
   /** One picture subscription per player seen at this table. */
   private readonly pictureSubscriptions = new Map<string, Subscription>();
 
@@ -91,6 +96,7 @@ export class PhaserTableComponent implements AfterViewInit, OnChanges, OnDestroy
       this.game.destroy(true);
       this.game = null;
     }
+    this.settingsSubscription.unsubscribe();
     for (const sub of this.pictureSubscriptions.values()) sub.unsubscribe();
     this.pictureSubscriptions.clear();
     this.bridge.destroy();

@@ -1,3 +1,5 @@
+import { AmountDisplay, formatAmount } from '../action-panel/bet-format';
+
 /**
  * Shared look of the poker table: the card-room palette, the two type roles and
  * the motion preference. Game objects keep their own layout constants; anything
@@ -29,8 +31,22 @@ export const DISPLAY_FONT = '"Alfa Slab One", Rockwell, Georgia, serif';
 /** Everything small: names, stacks, labels. */
 export const UI_FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 
+let chipDisplay: AmountDisplay = 'DOLLARS';
+let chipBigBlind = 0;
+
+/**
+ * How every amount on the table is written, from the player's "show amounts in"
+ * setting. The scene sets this before it draws; only one table is on screen at a time.
+ */
+export function setChipFormat(display: AmountDisplay, bigBlindCents: number): void {
+  chipDisplay = display;
+  chipBigBlind = bigBlindCents;
+}
+
+/** An amount as the player chose to see it: "$12.50", "25 BB" or "$12.50 (25 BB)". */
 export function formatChips(cents: number): string {
-  return '$' + (cents / 100).toFixed(2);
+  // Without a big blind there is nothing to divide by, so fall back to dollars.
+  return formatAmount(cents, chipBigBlind, chipBigBlind > 0 ? chipDisplay : 'DOLLARS');
 }
 
 /** True when the user asked the OS for less motion: no shake, confetti or spinning rays. */
