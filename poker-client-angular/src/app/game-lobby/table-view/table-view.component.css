@@ -1,3 +1,4 @@
 .game-background {
-  background: radial-gradient(ellipse at center, #2a1414 0%, #1a0a0a 70%, #0f0505 100%);
+  /* Matches the room the Phaser scene paints, so nothing flashes before it draws. */
+  background: #0a0605;
 }

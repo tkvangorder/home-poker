@@ -75,6 +75,7 @@ src/app/
 - **Tailwind CSS v3 + DaisyUI v4** — Utility-first with component presets.
 - Enabled themes: coffee, forest, night, dim, halloween, cupcake, emerald, fantasy, wireframe, winter (see `tailwind.config.js`).
 - Global styles: `src/styles.css`.
+- The table and the action panel under it keep a fixed card-room palette regardless of the DaisyUI theme. The palette and fonts are in `game-lobby/phaser-table/table-theme.ts`; the display font (Alfa Slab One, `@fontsource`) is registered in `angular.json`.
 
 ## Auth
 - JWT lives in `localStorage['currentUser']` as `{ ...user, token }`.
@@ -105,5 +106,5 @@ The server lives in `../poker-server`. In production it serves this client from 
 - Types: `src/app/game/game-commands.ts`, `src/app/game/game-events.ts`
 
 ## Design notes
-- Lasting client design decisions (Phaser/Angular bridge, action feedback, showdown sequence, same-origin build) are in `../design-decisions.md`.
-- `GAME-LOBBY-REDESIGN.md` and `phaser-table-playground.html` (a no-build page for tuning the table's visuals) are working notes, not shipped artifacts.
+- Lasting client design decisions (Phaser/Angular bridge, turn indication, action feedback, table motion, showdown sequence, same-origin build) are in `../design-decisions.md`.
+- `GAME-LOBBY-REDESIGN.md` and `phaser-table-playground.html` (a no-build page the first table visuals were tuned in; it no longer matches the game objects) are working notes, not shipped artifacts.

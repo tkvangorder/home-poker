@@ -13,6 +13,7 @@ export const STEP_UNIT_STORAGE_KEY = 'pokerActionPanel.stepUnit';
   standalone: true,
   imports: [FormsModule],
   templateUrl: './action-panel.component.html',
+  styleUrl: './action-panel.component.css',
 })
 export class ActionPanelComponent implements OnChanges, OnInit {
   @Input() tableState: TableState | null = null;
@@ -26,6 +27,13 @@ export class ActionPanelComponent implements OnChanges, OnInit {
   maxBet: number = 0;
   step: number = 0;
   stepUnit: StepUnit = 'BB';
+
+  /**
+   * The action clock for the current turn: zero or one entry, keyed by deadline
+   * so the template builds a fresh countdown bar (restarting its CSS animation)
+   * every time a new deadline arrives.
+   */
+  clocks: Array<{ key: string; ms: number }> = [];
 
   ngOnInit(): void {
     const saved = this.readStoredStepUnit();
@@ -72,6 +80,12 @@ export class ActionPanelComponent implements OnChanges, OnInit {
     return (this.tableState?.currentBet ?? 0) > 0;
   }
 
+  /** What the status line says while it is someone else's move. */
+  get waitingText(): string {
+    if (this.seatPosition == null) return 'Watching this table';
+    return this.tableState?.actionPosition != null ? 'Waiting for your turn' : 'Waiting for the next deal';
+  }
+
   get totalPot(): number {
     if (!this.tableState?.pots) return 0;
     return this.tableState.pots.reduce((sum, p) => sum + p.amount, 0);
@@ -82,6 +96,7 @@ export class ActionPanelComponent implements OnChanges, OnInit {
       const prevTs = changes['tableState']?.previousValue as TableState | null | undefined;
       const wasMyTurn = prevTs?.actionPosition === this.seatPosition;
       this.recalculateBetRange();
+      this.refreshClock();
       if (this.isMyTurn && !wasMyTurn) {
         this.betAmount = this.defaultBetAmount;
       }
@@ -137,6 +152,17 @@ export class ActionPanelComponent implements OnChanges, OnInit {
 
   formatCents(cents: number): string {
     return LangUtils.formatCurrency(cents);
+  }
+
+  private refreshClock(): void {
+    const deadline = this.isMyTurn ? this.tableState?.actionDeadline ?? null : null;
+    if (!deadline) {
+      if (this.clocks.length) this.clocks = [];
+      return;
+    }
+    if (this.clocks[0]?.key === deadline) return;
+    const ms = Date.parse(deadline) - Date.now();
+    this.clocks = Number.isFinite(ms) && ms > 0 ? [{ key: deadline, ms }] : [];
   }
 
   private recalculateBetRange(): void {

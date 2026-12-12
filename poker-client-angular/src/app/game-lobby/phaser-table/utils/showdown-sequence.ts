@@ -61,14 +61,23 @@ export function buildShowdownStages(potResults: PotResult[]): ShowdownStage[] {
   return stages;
 }
 
-/** Banner line 1: "<label> — <name> wins $X.XX (split)". */
-export function formatStageLine1(stage: ShowdownStage, displayName: string): string {
-  let s = `${displayName} wins ${formatCents(stage.amount)}`;
-  if (stage.isSplit) s += ' (split)';
-  return stage.potLabel ? `${stage.potLabel} — ${s}` : s;
+/** Banner headline: who won. The local player is addressed directly. */
+export function stageHeadline(displayName: string, isLocalUser: boolean): string {
+  return isLocalUser ? 'You win' : `${displayName} wins`;
 }
 
-/** Banner line 2: the hand description, truncated. Empty for fold-wins. */
+/** Small line above the headline: which pot this is and whether it was split. Often empty. */
+export function stageCaption(stage: ShowdownStage): string {
+  if (stage.potLabel) return stage.isSplit ? `${stage.potLabel}, split` : stage.potLabel;
+  return stage.isSplit ? 'Split pot' : '';
+}
+
+/** Banner amount: the chips this winner collects from this pot. */
+export function stageAmount(stage: ShowdownStage): string {
+  return formatCents(stage.amount);
+}
+
+/** Banner detail line: the hand description, truncated. Empty for fold-wins. */
 export function formatStageLine2(stage: ShowdownStage): string {
   const d = stage.handDescription ?? '';
   if (d.length <= MAX_DESC_CHARS) return d;
