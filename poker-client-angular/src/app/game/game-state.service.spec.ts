@@ -5,6 +5,7 @@ import { GameStateService } from './game-state.service';
 import { GameWebSocketService, ConnectionStatus } from './game-websocket.service';
 import { ToasterService } from '../toaster/toaster.service';
 import { CardSuit, CardValue } from '../poker/poker-models';
+import { Table } from './game-models';
 import {
   AdminViewingReplayEvent,
   BlindPostedEvent,
@@ -16,6 +17,7 @@ import {
   PlayerReconnectedEvent,
   SeatSummary,
   ShowdownResultEvent,
+  TableSnapshotEvent,
   UserMessageEvent,
 } from './game-events';
 
@@ -536,6 +538,48 @@ describe('GameStateService', () => {
         },
       } as GameEvent;
     }
+
+    describe('amount to call', () => {
+      function callAmount(): number | undefined {
+        let result: number | undefined;
+        service.getTableState(TABLE_ID).subscribe((t) => (result = t?.callAmount));
+        return result;
+      }
+
+      function snapshotFacingBet(actionPosition: number | null): GameEvent {
+        const event = tableSnapshot() as TableSnapshotEvent;
+        const seatWith = (userId: string, currentBetAmount: number) => ({
+          status: 'ACTIVE',
+          player: { user: { id: userId }, chipCount: 1000 },
+          currentBetAmount,
+          isAllIn: false,
+          cards: null,
+        });
+        // Seat 1 has bet 200; seat 2 has 50 in; seat 3 has matched the bet.
+        event.table = {
+          ...event.table,
+          currentBet: 200,
+          actionPosition,
+          seats: [seatWith('a', 200), seatWith('b', 50), seatWith('c', 200)] as unknown as Table['seats'],
+        };
+        return event;
+      }
+
+      it('is what the seat on the clock still owes', () => {
+        ws.events$.next(snapshotFacingBet(2));
+        expect(callAmount()).toBe(150);
+      });
+
+      it('is zero for a seat that has already matched the bet', () => {
+        ws.events$.next(snapshotFacingBet(3));
+        expect(callAmount()).toBe(0);
+      });
+
+      it('is zero when nobody is on the clock', () => {
+        ws.events$.next(snapshotFacingBet(null));
+        expect(callAmount()).toBe(0);
+      });
+    });
 
     it('knows the blinds from the snapshots alone, without a hand-started event', () => {
       ws.events$.next(gameSnapshot());

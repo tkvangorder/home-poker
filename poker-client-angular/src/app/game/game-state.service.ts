@@ -732,6 +732,12 @@ export class GameStateService implements OnDestroy {
           });
         }
 
+        // What the seat on the clock owes. Normally this arrives with action-on-player, but a
+        // client that joins or reconnects mid-turn only gets the snapshot, so work it out the
+        // same way the server does: the table's bet less what that seat already has in.
+        const actionSeat = t.actionPosition != null ? t.seats[t.actionPosition - 1] : undefined;
+        const callAmount = actionSeat ? Math.max(0, t.currentBet - actionSeat.currentBetAmount) : 0;
+
         this.updateTable(state, t.id, (existing) => ({
           ...existing,
           tableStatus: t.status,
@@ -751,7 +757,7 @@ export class GameStateService implements OnDestroy {
           actionDeadline: t.actionDeadline,
           currentBet: t.currentBet,
           minimumRaise: t.minimumRaise,
-          callAmount: 0,
+          callAmount,
         }));
 
         // Update player seat positions and display names from the table snapshot
