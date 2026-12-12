@@ -64,6 +64,7 @@ src/app/
 ├── user/                # User models & service
 ├── game/                # Game models, REST service, WS service, events/commands
 ├── rest/                # HTTP client & interceptor
+├── sound/               # Table sounds: Web Audio synth, mute setting, event-driven director
 ├── modal/               # Dialog system
 ├── toaster/             # Toast notifications
 ├── navigation-bar/

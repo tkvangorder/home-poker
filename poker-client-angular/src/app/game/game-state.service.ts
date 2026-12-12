@@ -1,5 +1,5 @@
 import { inject, Injectable, OnDestroy } from '@angular/core';
-import { BehaviorSubject, Observable, Subscription } from 'rxjs';
+import { BehaviorSubject, Observable, Subject, Subscription } from 'rxjs';
 import { distinctUntilChanged, filter, map, take } from 'rxjs/operators';
 import { Card, CardSuit, CardValue } from '../poker/poker-models';
 import { GameStatus, Pot, SeatStatus, TableStatus } from './game-models';
@@ -122,6 +122,9 @@ export class GameStateService implements OnDestroy {
   private toasterService = inject(ToasterService);
   private displayNames = new Map<string, string>();
 
+  /** Every event, re-emitted after it has been applied to the state. */
+  private readonly events$ = new Subject<GameEvent>();
+
   constructor(private webSocketService: GameWebSocketService) {}
 
   connectToGame(gameId: string): void {
@@ -152,7 +155,18 @@ export class GameStateService implements OnDestroy {
 
     this.subscription = this.webSocketService
       .connect(gameId)
-      .subscribe((event) => this.handleEvent(event));
+      .subscribe((event) => {
+        this.handleEvent(event);
+        this.events$.next(event);
+      });
+  }
+
+  /**
+   * The raw event stream, for things that react to what happened rather than to
+   * what the state now is (sound). Each event arrives after the state reflects it.
+   */
+  getEvents(): Observable<GameEvent> {
+    return this.events$.asObservable();
   }
 
   disconnect(): void {

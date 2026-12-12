@@ -147,7 +147,7 @@ A forensic, god-view recording of every event, for admins to review hands.
   - The scene paints its own opaque room behind the table. This is required, not cosmetic: additive blending over a transparent canvas darkens instead of lightening.
 - **Card privacy in the view:** the local user's cards are always face up; everyone else's follow `showCard`. Folded hands are removed from the table, except the local user's own, which stay faded.
 - **Testing:** only the pure helpers in `phaser-table/utils/` are unit-tested (Jest). Rendering is verified by hand.
-- **Non-goals:** sound, avatar images, mobile tuning, HiDPI canvas scaling.
+- **Non-goals:** avatar images, mobile tuning, HiDPI canvas scaling.
 
 ### Whose turn it is
 
@@ -183,6 +183,24 @@ The seat on the clock has to be findable at a glance from anywhere on the screen
 - **Bets** are chip stacks (`utils/chip-stack.ts` picks colours by big blinds; decorative only). New chips slide in from the seat. When a round ends they fly to the pot, which counts up and bumps.
 - **`prefers-reduced-motion`** turns off the shake, sparks, confetti, slides and pulses. State changes still show; they just happen in place.
 
+### Sound
+
+- **Every sound is synthesised in the browser** with the Web Audio API (`sound/synth.ts`): oscillators and bursts of filtered noise. There are no audio files to license, ship or load, and Phaser's own audio stays off.
+- **Sound follows the event stream, not the renderer.** `TableSoundDirector` subscribes to `GameStateService.getEvents()`, which re-emits each server event after the state reflects it. Sound therefore keeps working when the table is not on screen, and never depends on a visual diff.
+  - Only the table the local player is seated at is heard.
+- **What plays:**
+  - Actions: two knocks for a check, cards sliding for a fold, and a run of chips for a call, bet or raise that gets longer with the size of the action. An all-in is a thud and a long spill of chips. Blinds are two chips.
+  - Cards: one flick per board card, and for the local player's own two hole cards only.
+  - A pot being won: a chime and chips; a longer arpeggio when the local player wins.
+- **The action clock** (`countdownCues()`, pure and tested):
+  - A chime when the action reaches the local player, a single reminder 5 s into their turn and a double one at 15 s. These play only on your own turn: they are a nudge to act, and would be noise on every other player's.
+  - One tick per second for the last five seconds of anyone's clock, the final one higher and doubled. Someone else's clock ticks at reduced volume.
+  - The schedule is set from `action-on-player` and cancelled by anything that ends the turn. A client that connects mid-turn hears no countdown for that turn.
+- **Mute** is a toggle in the lobby header, remembered in `localStorage['pokerSound.muted']`.
+- **Browsers block sound until the user interacts with the page.** A cue requested before then is dropped, not queued.
+- **The current sounds are placeholders.** They are good enough to play with, and are expected to be replaced by better ones (re-tuned synthesis or recorded samples). `SoundCue` and `renderCue()` are the seam: the director and the countdown rules don't care how a cue is produced.
+- **Non-goals:** a volume slider, per-sound settings.
+
 ### Showdown / pot-winner presentation
 
 - **Winners are announced on a placard** (`winner-banner.ts`) on the lower half of the felt, where the pot was, so the board above it stays readable. It pops in over turning rays and the amount counts up.
@@ -196,4 +214,4 @@ The seat on the clock has to be findable at a glance from anywhere on the screen
 - **It aborts the instant `hand-started` clears it.** A showdown never delays the next hand.
 - **The server's `winningCards` drive the highlight:** matched by value and suit (`card-match.ts`), with non-winning cards dimmed.
 - **A fold-win shows the placard, the payout and the seat glow, with no hand line and no card highlight.**
-- **Non-goals:** sound, modal celebrations.
+- **Non-goals:** modal celebrations.

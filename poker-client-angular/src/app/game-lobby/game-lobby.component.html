@@ -37,6 +37,10 @@
       @if (buyInDismissed && (buyInPrompt$ | async) !== 'none') {
         <button class="btn btn-primary btn-sm" (click)="reopenBuyIn()">Buy in</button>
       }
+      <button class="btn btn-ghost btn-sm" type="button" (click)="toggleSound()"
+              [attr.aria-pressed]="!(soundMuted$ | async)">
+        {{ (soundMuted$ | async) ? 'Sound off' : 'Sound on' }}
+      </button>
       <button class="btn btn-ghost btn-sm" (click)="leaveGame()">Leave Game</button>
     </div>
   </div>

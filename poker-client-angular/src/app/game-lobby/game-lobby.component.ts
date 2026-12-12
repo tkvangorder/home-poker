@@ -13,6 +13,8 @@ import { LeaderboardPanelComponent } from './leaderboard-panel/leaderboard-panel
 import { MessagesPanelComponent } from './messages-panel/messages-panel.component';
 import { TableViewComponent } from './table-view/table-view.component';
 import { ActionPanelComponent } from './action-panel/action-panel.component';
+import { SoundService } from '../sound/sound.service';
+import { TableSoundDirector } from '../sound/table-sound-director.service';
 import { BuyInDialogComponent } from './buy-in-dialog/buy-in-dialog.component';
 import { BuyInPrompt, buyInPrompt } from './buy-in-dialog/buy-in-prompt';
 import { Observable, combineLatest, map, distinctUntilChanged } from 'rxjs';
@@ -31,6 +33,8 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
   private webSocketService = inject(GameWebSocketService);
   private userService = inject(UserService);
   private pokerClient = inject(PokerRestClient);
+  private sound = inject(SoundService);
+  private soundDirector = inject(TableSoundDirector);
 
   gameId = '';
   maxBuyIn = 0;
@@ -39,6 +43,7 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
   tables$ = this.gameStateService.getTables();
   messages$ = this.gameStateService.getMessages();
   connectionStatus$ = this.webSocketService.getConnectionStatus();
+  soundMuted$ = this.sound.getMuted();
 
   activeTab: ActiveTab = 'leaderboard';
   selectedTableId: string | null = null;
@@ -68,6 +73,7 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
     this.gameId = this.route.snapshot.paramMap.get('gameId') ?? '';
     if (this.gameId) {
       this.gameStateService.connectToGame(this.gameId);
+      this.soundDirector.start(this.currentUserId);
       this.pokerClient.getGame(this.gameId).subscribe(details => {
         this.maxBuyIn = details.maxBuyIn;
       });
@@ -116,6 +122,7 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.soundDirector.stop();
     this.gameStateService.disconnect();
   }
 
@@ -141,6 +148,12 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
       gameId: this.gameId,
       amount: LangUtils.asCents(amount),
     });
+  }
+
+  toggleSound(): void {
+    this.sound.toggleMuted();
+    // Confirm un-muting with a sound, which also tells the user what to expect.
+    if (!this.sound.muted) this.sound.play('call');
   }
 
   watchInstead(): void {
