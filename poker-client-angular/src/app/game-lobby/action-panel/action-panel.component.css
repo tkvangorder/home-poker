@@ -332,15 +332,33 @@
   font-weight: 700;
 }
 
-.panel-settings__custom input {
-  width: 5rem;
+.panel-settings__step {
+  display: grid;
+  place-items: center;
+  width: 2rem;
   height: 2rem;
-  padding: 0 0.5rem;
   border-radius: 6px;
   border: 1px solid rgba(233, 196, 106, 0.4);
-  background: rgba(0, 0, 0, 0.45);
+  color: var(--brass);
+}
+
+.panel-settings__step:hover:not(:disabled) {
+  border-color: var(--brass);
+}
+
+.panel-settings__step:focus-visible {
+  outline: 2px solid var(--brass-bright);
+  outline-offset: 2px;
+}
+
+.panel-settings__step:disabled {
+  opacity: 0.35;
+}
+
+.panel-settings__step-value {
+  min-width: 4.5rem;
+  text-align: center;
   color: var(--ivory);
-  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 

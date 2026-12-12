@@ -59,6 +59,8 @@ export class PotDisplay extends Phaser.GameObjects.Container {
     const total = pots.reduce((s, p) => s + p.amount, 0);
     this.bigBlind = bigBlindCents;
     if (total === this.target) {
+      // Same pot, but the way amounts are written may have changed.
+      this.redraw();
       this.refreshVisibility();
       return;
     }

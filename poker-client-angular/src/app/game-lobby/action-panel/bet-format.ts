@@ -4,14 +4,14 @@
  * All amounts are in cents.
  */
 
-/** How the panel shows money: dollars, big blinds, or dollars with blinds alongside. */
+/** How the panel and the table show money: dollars only, big blinds only, or dollars with blinds alongside. */
 export type AmountDisplay = 'DOLLARS' | 'BB' | 'BOTH';
 /** What one click of the up/down arrows adds or removes. */
 export type StepUnit = 'SB' | 'BB' | 'CUSTOM';
 
 export interface ActionPanelSettings {
   stepUnit: StepUnit;
-  /** The step when `stepUnit` is CUSTOM. */
+  /** The step when `stepUnit` is CUSTOM. Used as a whole number of small blinds: see `snapToSmallBlind`. */
   customStepCents: number;
   display: AmountDisplay;
 }
@@ -41,11 +41,22 @@ export function formatPrimary(cents: number, bigBlind: number, display: AmountDi
   return display === 'BB' ? formatBlinds(cents, bigBlind) : formatDollars(cents);
 }
 
-/** The amount in the other unit, shown small beside the main one. Empty when dollars only. */
+/** Big blinds to show small beside the dollars. Only in "both" mode; otherwise empty. */
 export function formatSecondary(cents: number, bigBlind: number, display: AmountDisplay): string {
-  if (display === 'BOTH') return formatBlinds(cents, bigBlind);
-  if (display === 'BB') return formatDollars(cents);
-  return '';
+  return display === 'BOTH' ? formatBlinds(cents, bigBlind) : '';
+}
+
+/** The whole amount on one line: "$12.50", "25 BB" or "$12.50 (25 BB)". */
+export function formatAmount(cents: number, bigBlind: number, display: AmountDisplay): string {
+  const primary = formatPrimary(cents, bigBlind, display);
+  const secondary = formatSecondary(cents, bigBlind, display);
+  return secondary ? `${primary} (${secondary})` : primary;
+}
+
+/** An amount as the nearest whole number of small blinds, and never less than one: 106 at a 25 small blind -> 100. */
+export function snapToSmallBlind(cents: number, smallBlind: number): number {
+  const sb = smallBlind > 0 ? smallBlind : 1;
+  return Math.max(1, Math.round(cents / sb)) * sb;
 }
 
 /**

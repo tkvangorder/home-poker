@@ -21,7 +21,7 @@ import { chipStackFor } from '../utils/chip-stack';
 import { secondsLabel, timerLevel } from '../utils/timer-style';
 import { avatarTextureKey, circularAvatarCanvas } from '../utils/avatar-texture';
 import { CHIP_TEX_H, CHIP_TEX_W, ensureTextures, TEX } from '../textures';
-import { DISPLAY_FONT, PALETTE, PALETTE_CSS, formatChips, prefersReducedMotion } from '../table-theme';
+import { DISPLAY_FONT, PALETTE, PALETTE_CSS, formatChips, prefersReducedMotion, setChipFormat } from '../table-theme';
 
 const SHOWDOWN_STAGE_MS = 4000;
 /** Share of the way from a seat to the table centre at which its bet sits. */
@@ -167,7 +167,9 @@ export class PokerTableScene extends Phaser.Scene {
         this.currentUserId = userId;
         this.renderState();
       }),
-      this.bridge.pictures$.subscribe((pictures) => this.syncAvatars(pictures))
+      this.bridge.pictures$.subscribe((pictures) => this.syncAvatars(pictures)),
+      // Dollars / big blinds / both: redraw every amount when the player changes it.
+      this.bridge.amountDisplay$.subscribe(() => this.renderState()),
     );
   }
 
@@ -326,6 +328,7 @@ export class PokerTableScene extends Phaser.Scene {
   private renderState(): void {
     const ts = this.currentTableState;
     const players = this.currentPlayers;
+    setChipFormat(this.bridge.amountDisplay$.value, ts?.bigBlindAmount ?? 0);
 
     if (!ts) {
       this.resetActionCallouts();

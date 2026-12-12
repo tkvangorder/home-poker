@@ -1,8 +1,10 @@
 import {
   DEFAULT_SETTINGS,
   SETTINGS_STORAGE_KEY,
+  formatAmount,
   formatBlinds,
   formatDollars,
+  formatSecondary,
   loadSettings,
   parseAmountInput,
   sanitizeAmountInput,
@@ -11,6 +13,21 @@ import {
 
 describe('bet-format', () => {
   beforeEach(() => localStorage.clear());
+
+  it('shows only dollars in dollars mode', () => {
+    expect(formatAmount(1250, 50, 'DOLLARS')).toBe('$12.50');
+    expect(formatSecondary(1250, 50, 'DOLLARS')).toBe('');
+  });
+
+  it('shows only big blinds in big-blind mode', () => {
+    expect(formatAmount(1250, 50, 'BB')).toBe('25 BB');
+    expect(formatSecondary(1250, 50, 'BB')).toBe('');
+  });
+
+  it('shows dollars with big blinds in parentheses in both mode', () => {
+    expect(formatAmount(1250, 50, 'BOTH')).toBe('$12.50 (25 BB)');
+    expect(formatSecondary(1250, 50, 'BOTH')).toBe('25 BB');
+  });
 
   it('formats dollars with two decimals and thousands separators', () => {
     expect(formatDollars(50)).toBe('$0.50');

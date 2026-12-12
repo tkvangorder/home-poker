@@ -5,6 +5,7 @@ import {
   HostListener,
   Input,
   OnChanges,
+  OnDestroy,
   Output,
   SimpleChanges,
   inject,
@@ -12,17 +13,17 @@ import {
 
 import { PlayerAction } from '../../game/game-commands';
 import { TableState } from '../../game/game-state.service';
+import { TableSettingsService } from '../table-settings.service';
 import {
   ActionPanelSettings,
   AmountDisplay,
   StepUnit,
-  formatDollars,
+  formatAmount,
   formatPrimary,
   formatSecondary,
-  loadSettings,
   parseAmountInput,
   sanitizeAmountInput,
-  saveSettings,
+  snapToSmallBlind,
   toAmountInput,
 } from './bet-format';
 
@@ -33,8 +34,9 @@ import {
   templateUrl: './action-panel.component.html',
   styleUrl: './action-panel.component.css',
 })
-export class ActionPanelComponent implements OnChanges {
+export class ActionPanelComponent implements OnChanges, OnDestroy {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+  private readonly tableSettings = inject(TableSettingsService);
 
   @Input() tableState: TableState | null = null;
   @Input() playerChipCount: number = 0;
@@ -51,9 +53,17 @@ export class ActionPanelComponent implements OnChanges {
   betText: string = '';
   private editingBet = false;
 
-  settings: ActionPanelSettings = loadSettings();
+  /** Shared with the table (and any other action panel on the page) through `TableSettingsService`. */
+  settings: ActionPanelSettings = this.tableSettings.settings;
   settingsOpen = false;
-  customStepText: string = toAmountInput(this.settings.customStepCents, 100);
+  private readonly settingsSubscription = this.tableSettings.settings$.subscribe((settings) => {
+    const displayChanged = settings.display !== this.settings.display;
+    this.settings = settings;
+    if (displayChanged) {
+      this.editingBet = false;
+      this.syncBetText();
+    }
+  });
 
   readonly stepChoices: StepUnit[] = ['SB', 'BB', 'CUSTOM'];
   readonly displayChoices: Array<{ value: AmountDisplay; label: string }> = [
@@ -136,6 +146,10 @@ export class ActionPanelComponent implements OnChanges {
     return (this.tableState?.currentBet ?? 0) + Math.floor(potAfterCall * fraction);
   }
 
+  ngOnDestroy(): void {
+    this.settingsSubscription.unsubscribe();
+  }
+
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['tableState'] || changes['playerChipCount']) {
       const prevTs = changes['tableState']?.previousValue as TableState | null | undefined;
@@ -207,10 +221,25 @@ export class ActionPanelComponent implements OnChanges {
       case 'SB':
         return ts?.smallBlindAmount || 1;
       case 'CUSTOM':
-        return this.settings.customStepCents;
+        return this.customStepCents;
       default:
         return ts?.bigBlindAmount || 1;
     }
+  }
+
+  private get smallBlind(): number {
+    return this.tableState?.smallBlindAmount || 1;
+  }
+
+  /** The custom step: always a whole number of this table's small blinds, at least one. */
+  get customStepCents(): number {
+    return snapToSmallBlind(this.settings.customStepCents, this.smallBlind);
+  }
+
+  /** The two arrows beside the custom step: one small blind more or less. */
+  bumpCustomStep(direction: 1 | -1): void {
+    const next = snapToSmallBlind(this.customStepCents + direction * this.smallBlind, this.smallBlind);
+    this.updateSettings({ stepUnit: 'CUSTOM', customStepCents: next });
   }
 
   get bigBlind(): number {
@@ -266,13 +295,14 @@ export class ActionPanelComponent implements OnChanges {
     return formatPrimary(cents, this.bigBlind, this.settings.display);
   }
 
-  /** The same amount in the other unit, shown small alongside. Empty in dollars-only mode. */
+  /** Big blinds shown small beside the dollars. Only in "both" mode; otherwise empty. */
   fmtSub(cents: number): string {
     return formatSecondary(cents, this.bigBlind, this.settings.display);
   }
 
-  dollars(cents: number): string {
-    return formatDollars(cents);
+  /** The whole amount on one line, for notes and tooltips: "$12.50", "25 BB" or "$12.50 (25 BB)". */
+  fmtFull(cents: number): string {
+    return formatAmount(cents, this.bigBlind, this.settings.display);
   }
 
   // ----- settings -----
@@ -293,20 +323,6 @@ export class ActionPanelComponent implements OnChanges {
 
   setDisplay(display: AmountDisplay): void {
     this.updateSettings({ display });
-    this.editingBet = false;
-    this.syncBetText();
-  }
-
-  onCustomStepInput(input: HTMLInputElement): void {
-    this.customStepText = sanitizeAmountInput(input.value);
-    input.value = this.customStepText;
-    const cents = parseAmountInput(this.customStepText, 100);
-    if (cents != null && cents >= 1) this.updateSettings({ stepUnit: 'CUSTOM', customStepCents: cents });
-  }
-
-  onCustomStepBlur(input: HTMLInputElement): void {
-    this.customStepText = toAmountInput(this.settings.customStepCents, 100);
-    input.value = this.customStepText;
   }
 
   @HostListener('document:click', ['$event'])
@@ -322,8 +338,7 @@ export class ActionPanelComponent implements OnChanges {
   }
 
   private updateSettings(change: Partial<ActionPanelSettings>): void {
-    this.settings = { ...this.settings, ...change };
-    saveSettings(this.settings);
+    this.tableSettings.update(change);
   }
 
   private betPreset(cents: number): void {

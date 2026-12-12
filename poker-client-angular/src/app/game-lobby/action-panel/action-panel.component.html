@@ -50,21 +50,35 @@
               }
             </div>
             @if (settings.stepUnit === 'CUSTOM') {
-              <label class="panel-settings__custom">
-                <span>$</span>
-                <input
-                  #customStep
-                  type="text"
-                  inputmode="decimal"
-                  autocomplete="off"
-                  aria-label="Custom step in dollars"
-                  [value]="customStepText"
-                  (input)="onCustomStepInput(customStep)"
-                  (blur)="onCustomStepBlur(customStep)" />
+              <div class="panel-settings__custom">
+                <button
+                  type="button"
+                  class="panel-settings__step"
+                  [disabled]="customStepCents <= (tableState?.smallBlindAmount || 1)"
+                  (click)="bumpCustomStep(-1)"
+                  aria-label="Smaller step, by one small blind"
+                  title="One small blind less">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3.5"
+                       stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 9l7 7 7-7" />
+                  </svg>
+                </button>
+                <span class="panel-settings__step-value" aria-live="polite">{{ fmtFull(customStepCents) }}</span>
+                <button
+                  type="button"
+                  class="panel-settings__step"
+                  (click)="bumpCustomStep(1)"
+                  aria-label="Larger step, by one small blind"
+                  title="One small blind more">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3.5"
+                       stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 15l7-7 7 7" />
+                  </svg>
+                </button>
                 <span class="panel-settings__note">per click</span>
-              </label>
+              </div>
             } @else {
-              <span class="panel-settings__note">{{ dollars(stepCents) }} per click</span>
+              <span class="panel-settings__note">{{ fmtFull(stepCents) }} per click</span>
             }
           </div>
 
@@ -84,9 +98,9 @@
             </div>
             <span class="panel-settings__note">
               @switch (settings.display) {
-                @case ('BB') { Bets are typed in big blinds. }
-                @case ('BOTH') { Dollars, with big blinds in parentheses. }
-                @default { Dollars only. }
+                @case ('BB') { Big blinds only, here and on the table. Bets are typed in big blinds. }
+                @case ('BOTH') { Dollars with big blinds in parentheses, here and on the table. }
+                @default { Dollars only, here and on the table. }
               }
             </span>
           </div>
@@ -114,8 +128,8 @@
           class="stepper__arrow"
           [disabled]="!isMyTurn || betAmount <= minBet"
           (click)="bumpBet(-1)"
-          [attr.aria-label]="'Lower bet by ' + dollars(stepCents)"
-          [title]="'Lower bet by ' + dollars(stepCents)">
+          [attr.aria-label]="'Lower bet by ' + fmtFull(stepCents)"
+          [title]="'Lower bet by ' + fmtFull(stepCents)">
           <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="3.5"
                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M5 9l7 7 7-7" />
@@ -152,8 +166,8 @@
           class="stepper__arrow"
           [disabled]="!isMyTurn || betAmount >= maxBet"
           (click)="bumpBet(1)"
-          [attr.aria-label]="'Raise bet by ' + dollars(stepCents)"
-          [title]="'Raise bet by ' + dollars(stepCents)">
+          [attr.aria-label]="'Raise bet by ' + fmtFull(stepCents)"
+          [title]="'Raise bet by ' + fmtFull(stepCents)">
           <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="3.5"
                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M5 15l7-7 7 7" />
