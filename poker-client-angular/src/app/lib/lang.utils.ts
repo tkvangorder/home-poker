@@ -24,7 +24,8 @@ export class LangUtils {
   }
 
   public static asCents(value: number): number {
-    return value * 100;
+    // Round: 19.99 * 100 is 1998.9999999999998 in floating point.
+    return Math.round(value * 100);
   }
 
   /**

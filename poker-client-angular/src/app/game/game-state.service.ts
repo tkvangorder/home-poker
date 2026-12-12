@@ -593,6 +593,19 @@ export class GameStateService implements OnDestroy {
           ...t,
           potResults: event.potResults,
         }));
+        // Credit the winnings now rather than waiting for the next hand's seat
+        // summaries: the stack should go up as the pot is pushed, and a winner who
+        // was all in must not look busted in between. hand-started stays authoritative.
+        const players = new Map(state.players);
+        for (const pot of event.potResults) {
+          for (const winner of pot.winners) {
+            const existing = players.get(winner.userId);
+            if (existing) {
+              players.set(winner.userId, { ...existing, chipCount: existing.chipCount + winner.amount });
+            }
+          }
+        }
+        state.players = players;
         for (const pot of event.potResults) {
           for (const winner of pot.winners) {
             const name = this.getDisplayName(winner.userId);

@@ -1,0 +1,37 @@
+<div class="modal modal-open" role="dialog" aria-modal="true" aria-labelledby="buy-in-title">
+  <form class="modal-box" (ngSubmit)="submit()">
+    <h2 id="buy-in-title" class="text-2xl font-bold">{{ title }}</h2>
+    <p class="mt-2 text-base-content/70">{{ explanation }}</p>
+
+    <div class="form-control mt-5">
+      <label class="label pb-1" for="buy-in-amount">
+        <span class="label-text font-semibold">Buy-in amount</span>
+        @if (maxBuyIn > 0) {
+          <span class="label-text-alt">Up to {{ format(maxBuyIn) }}</span>
+        }
+      </label>
+      <div class="flex gap-2">
+        <div class="join flex-1">
+          <span class="join-item flex items-center px-4 bg-base-300 text-base-content/70 text-lg font-medium">$</span>
+          <input #amountInput id="buy-in-amount" name="amount" type="number" inputmode="decimal"
+                 class="input input-bordered input-lg join-item w-full font-mono"
+                 min="0" step="1" [max]="maxDollars || null"
+                 [(ngModel)]="amount" (input)="onAmountInput()"
+                 [attr.aria-invalid]="problem ? 'true' : null" aria-describedby="buy-in-problem">
+        </div>
+        @if (maxBuyIn > 0) {
+          <div class="join">
+            <button type="button" class="btn btn-lg join-item" (click)="setShare(0.5)">Half</button>
+            <button type="button" class="btn btn-lg join-item" (click)="setShare(1)">Max</button>
+          </div>
+        }
+      </div>
+      <p id="buy-in-problem" class="mt-2 min-h-5 text-sm text-error">{{ problem ?? '' }}</p>
+    </div>
+
+    <div class="modal-action">
+      <button type="button" class="btn btn-ghost" (click)="watch.emit()">Just watch</button>
+      <button type="submit" class="btn btn-primary" [disabled]="!!problem || submitting">{{ submitLabel }}</button>
+    </div>
+  </form>
+</div>

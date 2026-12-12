@@ -14,6 +14,8 @@ export class LeaderboardPanelComponent {
   @Input() currentUserId: string = '';
   @Input() showBuyIn = true;
   @Input() maxBuyIn: number = 0;
+  /** Mark players who have no seat. Off for final standings, where seats no longer mean anything. */
+  @Input() showSeating = true;
   @Output() buyIn = new EventEmitter<number>();
 
   buyInAmount: number | null = null;

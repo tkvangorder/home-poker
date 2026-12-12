@@ -114,46 +114,86 @@ A forensic, god-view recording of every event, for admins to review hands.
   - In development, `ng serve` proxies the API, the WebSocket and `/command-event-spec.md` to `:8080`.
   - CORS is kept for that dev loop.
 
+### Buying in on joining
+
+- **Joining a game does not seat you; buying in does.** The server only assigns a seat to a player with chips, and `start-game` needs two seated players. The lobby used to leave that to an inline field on the leaderboard, which nobody found.
+- **Joining now opens a buy-in dialog** (`game-lobby/buy-in-dialog/`) whenever the local player has no chips and no seat. The choice is explicit: buy in (the amount starts at the game's maximum) or "Just watch".
+  - Choosing to watch closes it and leaves a "Buy in" button in the lobby header. Getting chips re-arms it.
+  - It is rendered inline by the lobby rather than through `ModalService`, because it needs live inputs (the maximum, the game status) and closes itself when the server confirms the chips.
+- **When it shows is one pure, tested rule**, `buyInPrompt()`:
+  - Only in `SEATING`, `ACTIVE` or `PAUSED`, the states in which the server accepts a buy-in. A player who joins a `SCHEDULED` game is asked as soon as seating opens.
+  - A seated player with no chips is also asked (worded as a rebuy), but only once the hand is over or they are waiting. Mid-hand, zero chips means all in.
+- **Showdown winnings are credited to the stack on `showdown-result`** in `game-state.service.ts`, instead of waiting for the next `hand-started`. Without that, a player who won while all in would look busted between hands and be offered a rebuy. `hand-started` remains authoritative.
+- **The admin's Start Game button is replaced by a sentence** saying how many more players have to buy in, until two are seated. The leaderboard marks players without a seat as "Watching".
+
 ### Phaser table renderer
 
 - **Phaser replaced the original CSS table renderer**, which has since been deleted.
-  - Visuals were tuned in a standalone, no-build page (`phaser-table-playground.html`) and copied into the game objects by hand. It is a design tool, not a shipped artifact.
+  - `phaser-table-playground.html` was the no-build page the first version's visuals were tuned in. It predates the card-room refresh below and no longer matches the game objects.
 - **Angular/Phaser boundary:**
   - `PhaserTableComponent` runs Phaser outside NgZone, to avoid needless change detection.
   - It pushes its inputs into a per-component `PhaserBridgeService`, a plain class holding BehaviorSubjects rather than an Angular injectable, which the scene reads.
-- **Rendering:** the table redraws only when state changes. The one exception is the action timer, which updates every frame.
+- **Rendering:** the table redraws only when state changes; `renderState()` stays idempotent. Motion is layered on top by comparing what is on screen with the new state (see "Table motion").
 - **Timer denominator:** the server sends only `actionDeadline`. The client treats the time remaining when it first sees a deadline as 100%.
   - *Open follow-up:* expose `timeToActSeconds` from the server.
 - **Layout:**
   - Nine seats evenly spaced, 40° apart, starting at bottom centre (`utils/seat-layout.ts`).
-  - All sizes are ratios of the canvas width, with pixel minimums.
-  - Colours are constants inside each game-object file.
-- **Card privacy in the view:** the local user's cards are always face up; everyone else's follow `showCard`.
+  - All sizes are ratios of one unit, `min(canvas width, canvas height × 1.8)`, with pixel minimums, so a short canvas shrinks the table instead of cropping it.
+  - A seat is two hole cards fanned behind a fixed-width nameplate (avatar disc, name, stack).
+- **Look ("card room"):**
+  - Shared colours, the two font roles and `prefersReducedMotion()` live in `phaser-table/table-theme.ts`; layout constants stay in each game-object file. The action panel's CSS repeats the same palette.
+  - The display face is Alfa Slab One, self-hosted through `@fontsource` (no network at runtime) and registered in `angular.json`. `BootScene` waits for it (up to 1.5 s) because canvas text is drawn once with whatever font is loaded.
+  - Chips, glows, sparks and rays are textures generated at scene start (`phaser-table/textures.ts`). There are no image assets.
+  - The scene paints its own opaque room behind the table. This is required, not cosmetic: additive blending over a transparent canvas darkens instead of lightening.
+- **Card privacy in the view:** the local user's cards are always face up; everyone else's follow `showCard`. Folded hands are removed from the table, except the local user's own, which stay faded.
 - **Testing:** only the pure helpers in `phaser-table/utils/` are unit-tested (Jest). Rendering is verified by hand.
-- **Non-goals:** deal and chip-slide animations, avatar images, mobile tuning.
+- **Non-goals:** sound, avatar images, mobile tuning, HiDPI canvas scaling.
+
+### Whose turn it is
+
+The seat on the clock has to be findable at a glance from anywhere on the screen, so several cues stack:
+
+- **A pool of lamp light glides from seat to seat** as the action moves (`moveSpotlight`).
+- **The seat grows and its glow pulses.** Its avatar disc becomes the countdown: seconds left as a number, with a ring that drains around it, plus a bar under the nameplate.
+- **The clock changes colour as it runs down:** brass, then amber in the second half, then red and throbbing in the last five seconds or last fifth (`utils/timer-style.ts`).
+- **When it is the local user's turn** a bobbing "Your turn" tag points at their seat, and the action panel below the table lights up, breathes, and shows the same countdown as a bar.
+  - The tag sits beside the nameplate for seats above and below the table and above the cards for seats at the ends, which is wherever that seat's bet is not.
+  - The panel's bar is a CSS animation whose duration is the time left when the deadline arrived; it is keyed by deadline so each new clock restarts it.
 
 ### Action feedback
 
 - **`actionSeq`** (`game-state.service.ts`) increments on `player-acted` and `player-timed-out` and resets on `hand-started`. `lastAction` alone can't tell two identical consecutive actions apart, so the view could not re-trigger its feedback.
-- **The action is shown by swapping the seat's name for the action text** in a per-action colour for 2 s (`ACTION_OVERLAY_MS`).
-  - The logic lives in the pure, tested `computeBadgeState()`.
-  - All-ins read "ALL IN".
-  - There is no separate badge game object and no "TO ACT" badge; the gold glow and the timer bar mark whose turn it is.
-- **Folded seats** fade the pod, show a muted "FOLDED" tag with the stack still visible, and grey-tint the hole cards.
+- **The action pops up on a placard over the player's cards** (`action-callout.ts`) in a per-action colour and fades after about 1.5 s. The nameplate itself never changes, so it keeps a fixed width.
+  - The text and colour come from the pure, tested `computeBadgeState()`.
+  - All-ins read "ALL IN", are larger, shake the camera briefly and throw sparks.
+  - The scene forgets which actions it has announced when the hand number changes, because `actionSeq` restarts at each hand.
+- **Folded seats** fade and lose their cards.
 - **Message log:**
   - Action lines ("Alice raises to $X (all in)").
   - A client-only `kind: 'action' | 'showdown'` tag on `ClientGameMessage`; the wire format is unchanged.
   - Showdown lines get a "WINNER:" prefix; action lines are muted.
 
+### Table motion
+
+- **Motion is derived, not commanded.** There are no animation events. The scene compares the new state with what is drawn and animates the difference; if a diff is missed the table is still correct, just static.
+- **Only changes within a hand animate.** On the first draw, or when the hand number changes, everything is redrawn in place.
+- **Hole cards** fly out from the middle of the table to each seat that has just received cards, one seat after another. The local user's then turn face up.
+- **Board cards** are dealt face down one after another and turned over.
+- **A card that goes from face down to face up flips**, which is what reveals hands at showdown.
+- **Bets** are chip stacks (`utils/chip-stack.ts` picks colours by big blinds; decorative only). New chips slide in from the seat. When a round ends they fly to the pot, which counts up and bumps.
+- **`prefers-reduced-motion`** turns off the shake, sparks, confetti, slides and pulses. State changes still show; they just happen in place.
+
 ### Showdown / pot-winner presentation
 
-- **Winners are announced on a centre banner** (`winner-banner.ts`) above the community cards, not on the seat.
+- **Winners are announced on a placard** (`winner-banner.ts`) on the lower half of the felt, where the pot was, so the board above it stays readable. It pops in over turning rays and the amount counts up.
+- **The pot is paid out:** the pot display hides, chips fly to the winning seat, and "+$X" rises off it with a burst of sparks. The winning seat grows and glows; every other seat dims.
+- **Confetti falls only when the person at this screen wins**, and the headline reads "You win".
 - **One pot at a time:**
   - `buildShowdownStages()` orders side pots smallest first and the main pot last. A split pot becomes one stage per winner.
   - Pot labels appear only when there are several pots.
   - Each stage shows for 4 s (`SHOWDOWN_STAGE_MS`).
 - **The sequence starts when a new `potResults` object appears** (compared by identity, so unrelated updates don't restart it).
 - **It aborts the instant `hand-started` clears it.** A showdown never delays the next hand.
-- **The server's `winningCards` drive the highlight:** matched by value and suit (`card-match.ts`), with non-winning cards dimmed. The winning seat glows gold.
-- **A fold-win shows only the banner and the seat glow.** This is intentional.
-- **Non-goals:** chip-to-winner animation, sound, modal celebrations.
+- **The server's `winningCards` drive the highlight:** matched by value and suit (`card-match.ts`), with non-winning cards dimmed.
+- **A fold-win shows the placard, the payout and the seat glow, with no hand line and no card highlight.**
+- **Non-goals:** sound, modal celebrations.
