@@ -3,12 +3,14 @@ package org.homepoker.model.event;
 import org.homepoker.model.event.game.PlayerDisconnected;
 import org.homepoker.model.event.game.PlayerReconnected;
 import org.homepoker.model.event.table.BlindPosted;
+import org.homepoker.model.event.user.ProfilePictures;
 import org.homepoker.model.game.BlindType;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -21,6 +23,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PokerEventSerializationTest {
 
   private final ObjectMapper objectMapper = JsonMapper.builder().build();
+
+  @Test
+  void profilePicturesRoundTrips() {
+    ProfilePictures original = new ProfilePictures(
+        Instant.parse("2026-04-25T12:00:00Z"),
+        "alice",
+        "g1",
+        Map.of("alice", "file-1", "bob", "file-2")
+    );
+    String json = objectMapper.writeValueAsString(original);
+    ProfilePictures parsed = objectMapper.readValue(json, ProfilePictures.class);
+    assertThat(parsed).isEqualTo(original);
+  }
 
   @Test
   void blindPostedRoundTripsWithSequenceNumber() {

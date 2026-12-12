@@ -8,12 +8,15 @@ import {
   ViewChild,
   ElementRef,
   NgZone,
+  inject,
 } from '@angular/core';
+import { Subscription } from 'rxjs';
 import Phaser from 'phaser';
 import { PhaserBridgeService } from './phaser-bridge.service';
 import { BootScene } from './scenes/boot.scene';
 import { PokerTableScene } from './scenes/poker-table.scene';
 import { TableState, PlayerState } from '../../game/game-state.service';
+import { UserPictureService } from '../../user/user-picture.service';
 
 @Component({
   selector: 'app-phaser-table',
@@ -30,6 +33,9 @@ export class PhaserTableComponent implements AfterViewInit, OnChanges, OnDestroy
 
   private game: Phaser.Game | null = null;
   private bridge = new PhaserBridgeService();
+  private readonly pictureService = inject(UserPictureService);
+  /** One picture subscription per player seen at this table. */
+  private readonly pictureSubscriptions = new Map<string, Subscription>();
 
   constructor(private ngZone: NgZone) {}
 
@@ -38,6 +44,7 @@ export class PhaserTableComponent implements AfterViewInit, OnChanges, OnDestroy
     this.bridge.updateTableState(this.tableState);
     this.bridge.updatePlayers(this.players);
     this.bridge.updateCurrentUserId(this.currentUserId);
+    this.watchPictures();
 
     // Run Phaser outside Angular zone to avoid unnecessary change detection
     this.ngZone.runOutsideAngular(() => {
@@ -72,6 +79,7 @@ export class PhaserTableComponent implements AfterViewInit, OnChanges, OnDestroy
     }
     if (changes['players']) {
       this.bridge.updatePlayers(this.players);
+      this.watchPictures();
     }
     if (changes['currentUserId']) {
       this.bridge.updateCurrentUserId(this.currentUserId);
@@ -83,6 +91,19 @@ export class PhaserTableComponent implements AfterViewInit, OnChanges, OnDestroy
       this.game.destroy(true);
       this.game = null;
     }
+    for (const sub of this.pictureSubscriptions.values()) sub.unsubscribe();
+    this.pictureSubscriptions.clear();
     this.bridge.destroy();
+  }
+
+  /** Start following the profile picture of every player we have not seen yet. */
+  private watchPictures(): void {
+    for (const player of this.players ?? []) {
+      if (this.pictureSubscriptions.has(player.userId)) continue;
+      this.pictureSubscriptions.set(
+        player.userId,
+        this.pictureService.observe(player.userId).subscribe((url) => this.bridge.updatePicture(player.userId, url)),
+      );
+    }
   }
 }

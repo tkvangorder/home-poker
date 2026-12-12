@@ -314,6 +314,16 @@ export interface TableSnapshotEvent {
   table: Table;
 }
 
+/** Which uploaded file is each user's profile picture. A user missing from the map has none. */
+export interface ProfilePicturesEvent {
+  eventType: 'profile-pictures';
+  timestamp: string;
+  userId: string;
+  gameId: string;
+  /** User ID -> picture file ID. */
+  pictureFileIds: Record<string, string>;
+}
+
 // --- Discriminated Union ---
 
 export type GameEvent =
@@ -341,4 +351,5 @@ export type GameEvent =
   | HandCompleteEvent
   | UserMessageEvent
   | GameSnapshotEvent
-  | TableSnapshotEvent;
+  | TableSnapshotEvent
+  | ProfilePicturesEvent;

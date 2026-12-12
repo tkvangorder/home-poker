@@ -4,6 +4,7 @@ import { Subject } from 'rxjs';
 import { GameStateService } from './game-state.service';
 import { GameWebSocketService, ConnectionStatus } from './game-websocket.service';
 import { ToasterService } from '../toaster/toaster.service';
+import { UserPictureService } from '../user/user-picture.service';
 import { CardSuit, CardValue } from '../poker/poker-models';
 import { Table } from './game-models';
 import {
@@ -72,14 +73,17 @@ function handStarted(seats: SeatSummary[]): HandStartedEvent {
 describe('GameStateService', () => {
   let service: GameStateService;
   let ws: FakeWebSocketService;
+  let pictures: { updatePictureFileIds: jest.Mock };
 
   beforeEach(() => {
     ws = new FakeWebSocketService();
+    pictures = { updatePictureFileIds: jest.fn() };
     TestBed.configureTestingModule({
       providers: [
         GameStateService,
         { provide: GameWebSocketService, useValue: ws },
         { provide: ToasterService, useValue: { displayToast: jest.fn() } },
+        { provide: UserPictureService, useValue: pictures },
       ],
     });
     service = TestBed.inject(GameStateService);
@@ -592,6 +596,34 @@ describe('GameStateService', () => {
       expect(blinds()).toEqual({ small: 0, big: 0 });
       ws.events$.next(gameSnapshot());
       expect(blinds()).toEqual({ small: 25, big: 50 });
+    });
+
+    it('asks for everyone\'s profile pictures when the game snapshot arrives', () => {
+      ws.events$.next(gameSnapshot());
+      expect(ws.sentCommands).toContainEqual({ commandId: 'get-profile-pictures', gameId: GAME_ID });
+    });
+
+    it('asks again when a new player joins the game', () => {
+      ws.events$.next({
+        eventType: 'player-joined',
+        timestamp: '2026-05-09T00:00:02Z',
+        gameId: GAME_ID,
+        userId: 'user-9',
+      } as GameEvent);
+      expect(ws.sentCommands).toContainEqual({ commandId: 'get-profile-pictures', gameId: GAME_ID });
+    });
+
+    it('hands the profile picture answer to the picture service', () => {
+      ws.events$.next({
+        eventType: 'profile-pictures',
+        timestamp: '2026-05-09T00:00:02Z',
+        userId: 'user-1',
+        gameId: GAME_ID,
+        pictureFileIds: { 'user-2': 'file-7' },
+      });
+      const [ids, covered] = pictures.updatePictureFileIds.mock.calls[0];
+      expect(ids).toEqual({ 'user-2': 'file-7' });
+      expect([...covered]).toEqual([]);
     });
 
     it('still takes the blinds of each hand from hand-started', () => {

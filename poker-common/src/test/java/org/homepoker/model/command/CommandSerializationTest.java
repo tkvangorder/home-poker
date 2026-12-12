@@ -41,6 +41,18 @@ public class CommandSerializationTest {
   }
 
   @Test
+  void testGetProfilePicturesSerialization() {
+    GetProfilePictures command = new GetProfilePictures("gameId", TestUtils.testUser());
+    String json = JsonUtils.toJson(command, objectMapper);
+    GameCommand deserialized = JsonUtils.jsonToObject(json, GameCommand.class, objectMapper);
+    assertThat(deserialized).isInstanceOf(GetProfilePictures.class);
+    assert deserialized != null;
+    assertThat(deserialized.commandId()).isEqualTo("get-profile-pictures");
+    assertThat(deserialized.gameId()).isEqualTo("gameId");
+    assertThat(deserialized.user()).isNull();
+  }
+
+  @Test
   void testGetTableStateSerialization() {
     GetTableState command = new GetTableState("gameId", "tableId", TestUtils.testUser());
     String json = JsonUtils.toJson(command, objectMapper);

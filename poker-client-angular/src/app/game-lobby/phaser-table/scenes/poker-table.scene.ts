@@ -19,6 +19,7 @@ import { computeBadgeState, badgeTextColor } from '../utils/action-badge-state';
 import { getAllSeatPositions, MAX_SEATS, SeatPosition } from '../utils/seat-layout';
 import { chipStackFor } from '../utils/chip-stack';
 import { secondsLabel, timerLevel } from '../utils/timer-style';
+import { avatarTextureKey, circularAvatarCanvas } from '../utils/avatar-texture';
 import { CHIP_TEX_H, CHIP_TEX_W, ensureTextures, TEX } from '../textures';
 import { DISPLAY_FONT, PALETTE, PALETTE_CSS, formatChips, prefersReducedMotion } from '../table-theme';
 
@@ -47,6 +48,11 @@ export class PokerTableScene extends Phaser.Scene {
   private currentTableState: TableState | null = null;
   private currentPlayers: PlayerState[] = [];
   private currentUserId = '';
+  /** Picture URL each player's avatar texture was (or is being) built from. */
+  private avatarUrls = new Map<string, string>();
+  /** Ready avatar texture per player. */
+  private avatarKeys = new Map<string, string>();
+  private avatarVersion = 0;
   private readonly reducedMotion = prefersReducedMotion();
 
   // Layout cache
@@ -160,7 +166,8 @@ export class PokerTableScene extends Phaser.Scene {
       this.bridge.currentUserId$.subscribe((userId) => {
         this.currentUserId = userId;
         this.renderState();
-      })
+      }),
+      this.bridge.pictures$.subscribe((pictures) => this.syncAvatars(pictures))
     );
   }
 
@@ -386,6 +393,7 @@ export class PokerTableScene extends Phaser.Scene {
           isActive,
           isFolded,
           isLocalUser,
+          avatarKey: this.avatarKeys.get(player.userId) ?? null,
         });
       } else {
         this.seats[idx].updateSeat(null);
@@ -672,8 +680,57 @@ export class PokerTableScene extends Phaser.Scene {
     return player?.displayName ?? userId;
   }
 
+  /** Bring the avatar textures in line with the players' current pictures. */
+  private syncAvatars(pictures: ReadonlyMap<string, string>): void {
+    let removed = false;
+    for (const userId of [...this.avatarUrls.keys()]) {
+      if (pictures.has(userId)) continue;
+      this.avatarUrls.delete(userId);
+      removed = this.dropAvatarTexture(userId) || removed;
+    }
+    if (removed) this.renderState();
+
+    for (const [userId, url] of pictures) {
+      if (this.avatarUrls.get(userId) === url) continue;
+      this.avatarUrls.set(userId, url);
+      this.loadAvatar(userId, url);
+    }
+  }
+
+  private loadAvatar(userId: string, url: string): void {
+    const image = new Image();
+    image.onload = () => {
+      // The picture changed again, or the table went away, while this one loaded.
+      if (this.avatarUrls.get(userId) !== url || !this.sys.isActive()) return;
+      const canvas = circularAvatarCanvas(image);
+      if (!canvas) return;
+      const key = avatarTextureKey(userId, ++this.avatarVersion);
+      this.textures.addCanvas(key, canvas);
+      const previous = this.avatarKeys.get(userId);
+      this.avatarKeys.set(userId, key);
+      this.renderState();
+      // Only once the seat has moved to the new texture is the old one safe to free.
+      if (previous && this.textures.exists(previous)) this.textures.remove(previous);
+    };
+    image.src = url;
+  }
+
+  /** Forget a player's avatar texture. True when there was one. */
+  private dropAvatarTexture(userId: string): boolean {
+    const key = this.avatarKeys.get(userId);
+    if (!key) return false;
+    this.avatarKeys.delete(userId);
+    // Seats still point at the texture until the next render; free it after that.
+    this.time.delayedCall(0, () => {
+      if (this.textures.exists(key)) this.textures.remove(key);
+    });
+    return true;
+  }
+
   shutdown(): void {
     this.abortShowdown();
+    this.avatarUrls.clear();
+    this.avatarKeys.clear();
     this.presentedPotResults = null;
     this.resetActionCallouts();
     for (const sub of this.subscriptions) sub.unsubscribe();

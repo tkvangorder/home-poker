@@ -147,7 +147,20 @@ A forensic, god-view recording of every event, for admins to review hands.
   - The scene paints its own opaque room behind the table. This is required, not cosmetic: additive blending over a transparent canvas darkens instead of lightening.
 - **Card privacy in the view:** the local user's cards are always face up; everyone else's follow `showCard`. Folded hands are removed from the table, except the local user's own, which stay faded.
 - **Testing:** only the pure helpers in `phaser-table/utils/` are unit-tested (Jest). Rendering is verified by hand.
-- **Non-goals:** avatar images, mobile tuning, HiDPI canvas scaling.
+- **Non-goals:** mobile tuning, HiDPI canvas scaling.
+
+### Profile pictures
+
+- **What:** a player can upload a picture; their seat shows it in the avatar disc instead of their initial. No picture means the initial, as before.
+- **Storage:** a picture is an ordinary uploaded file kept by the existing `FileService`, under an ID generated when it is saved. File IDs are never derived from a user ID: a predictable ID is a convention someone could aim at.
+- **Mapping:** a small collection, `UserPictureRef` (user ID -> file ID), is the only link from a user to their picture file. It is not a field on `User`, because `User` is copied into game state and events. Setting a picture saves a new file, points the mapping at it, then deletes the file it replaced.
+- **Who may write:** the file records the user who saved it (`userUploadedBy`), and `FileService.deleteFile` only lets that user or an admin delete it. Only the user themselves can set their picture, so the recorded owner of a picture file is always that user; the user or an admin can remove it. Reading is open to any signed-in user.
+- **API:** `GET /users/pictures` returns the whole user ID -> file ID map in one request; a user missing from it has no picture. The image is read through the ordinary `GET /files/{fileId}`. `PUT /users/{userId}/picture` (returns the new file ID) and `DELETE /users/{userId}/picture` change it (`UserPictureController`). Accepted: JPEG, PNG, WebP, GIF up to 512KB.
+- **Client upload:** the "Profile picture" item in the profile menu. The browser centre-crops and scales the chosen file to a 256px JPEG before uploading (`user/square-picture.ts`), so the server only ever stores small, uniform images.
+- **Client display:** `UserPictureService` loads the map, downloads only the files of users who have a picture (with the bearer token, since `/files` needs authentication), and hands out object URLs. A file is downloaded once per session; a changed picture is a new file ID, so there is nothing to invalidate. The navigation bar uses it for the signed-in user (falling back to the bundled stock avatar).
+- **At the table:** `PhaserTableComponent` follows the picture of each player at the table and passes URLs over the bridge. The scene draws each one onto a canvas as a circle and registers that as a texture (`utils/avatar-texture.ts`). The circle is baked in because Phaser masks do not apply inside containers. On the clock the picture is dimmed and the countdown is drawn over it.
+- **In a game:** the map, limited to that game's players, is available over the game WebSocket: the `get-profile-pictures` command is answered with a `profile-pictures` user event (see `command-event-spec.md`). The client sends it each time a game snapshot arrives and each time a new player joins, so joining, reconnecting or a new arrival picks up pictures without a REST call. The answer covers only that game's players, so the client merges it into what it already knows rather than replacing it; outside a game (the navigation bar) it uses the REST endpoint. The game manager gets the lookup through `setProfilePictureLookup`, set by `CashGameService`, so the in-memory test fixtures need no database.
+- **Freshness:** nothing is pushed when a picture changes. A picture changed mid-game shows for other players the next time they join or reconnect to the game.
 
 ### Whose turn it is
 

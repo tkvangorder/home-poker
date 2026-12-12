@@ -73,6 +73,12 @@ export interface GetGameStateCommand {
   gameId: string;
 }
 
+/** Asks which uploaded file is each user's profile picture; answered with a `profile-pictures` event. */
+export interface GetProfilePicturesCommand {
+  commandId: 'get-profile-pictures';
+  gameId: string;
+}
+
 // --- Table-Level Commands ---
 
 export interface PlayerActionCommand {
@@ -120,4 +126,5 @@ export type GameCommand =
   | ShowCardsCommand
   | PostBlindCommand
   | GetGameStateCommand
+  | GetProfilePicturesCommand
   | GetTableStateCommand;

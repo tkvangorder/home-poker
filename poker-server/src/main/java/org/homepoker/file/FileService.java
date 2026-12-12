@@ -1,5 +1,6 @@
 package org.homepoker.file;
 
+import org.homepoker.lib.exception.SecurityException;
 import org.homepoker.lib.exception.ValidationException;
 import org.homepoker.model.file.UploadedFile;
 import org.springframework.stereotype.Service;
@@ -21,9 +22,30 @@ public class FileService {
     return uploadedFileRepository.save(uploadedFile);
   }
 
+  /**
+   * Delete a file. Only the user who saved it, or an admin, may delete it. Deleting a
+   * file that does not exist does nothing.
+   *
+   * @param id      The ID of the file to delete.
+   * @param userId  The login ID of the user deleting the file.
+   * @param isAdmin Whether that user is an admin.
+   */
+  public void deleteFile(String id, String userId, boolean isAdmin) {
+    uploadedFileRepository.findById(id).ifPresent(existing -> {
+      requireWriteAccess(existing, userId, isAdmin);
+      uploadedFileRepository.deleteById(id);
+    });
+  }
+
   public UploadedFile getFile(String id) {
     return uploadedFileRepository.findById(id)
         .orElseThrow(() -> new ValidationException("The file does not exist."));
+  }
+
+  private static void requireWriteAccess(UploadedFile file, String userId, boolean isAdmin) {
+    if (!isAdmin && !userId.equals(file.userUploadedBy())) {
+      throw new SecurityException("Access Denied");
+    }
   }
 
 }

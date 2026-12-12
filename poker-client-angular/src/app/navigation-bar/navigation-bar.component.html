@@ -61,7 +61,7 @@
         <span class="text-sm font-medium hidden sm:inline">{{ (userGreetings() | async) }}</span>
         <div class="avatar">
           <div class="w-8 rounded-full ring-2 ring-base-300">
-            <img alt="Profile avatar" src="../../assets/nod2.gif">
+            <img alt="Profile avatar" [src]="(myPicture$ | async) ?? '../../assets/nod2.gif'">
           </div>
         </div>
       </summary>
@@ -81,11 +81,11 @@
           <div class="divider my-0.5"></div>
         }
         <li>
-          <a (click)="closeProfileDropdown()" class="flex items-center gap-2">
+          <a (click)="openProfilePicture()" class="flex items-center gap-2">
             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 opacity-60" viewBox="0 0 20 20" fill="currentColor">
               <path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"/>
             </svg>
-            Profile
+            Profile picture
           </a>
         </li>
         <li>

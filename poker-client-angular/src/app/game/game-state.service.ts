@@ -16,6 +16,7 @@ import {
   SeatSummary,
 } from './game-events';
 import { PlayerAction } from './game-commands';
+import { UserPictureService } from '../user/user-picture.service';
 
 export interface TableState {
   tableId: string;
@@ -130,6 +131,7 @@ export class GameStateService implements OnDestroy {
 
   private statusSubscription: Subscription | null = null;
   private toasterService = inject(ToasterService);
+  private pictureService = inject(UserPictureService);
   private displayNames = new Map<string, string>();
 
   /** Every event, re-emitted after it has been applied to the state. */
@@ -314,6 +316,8 @@ export class GameStateService implements OnDestroy {
             tableId: null,
             seatPosition: null,
           });
+          // Someone new at the game: ask again who has which profile picture.
+          this.webSocketService.sendCommand({ commandId: 'get-profile-pictures', gameId: event.gameId });
         }
         state.players = players;
         const name = this.getDisplayName(event.userId);
@@ -701,8 +705,16 @@ export class GameStateService implements OnDestroy {
           });
         }
         state.tables = tables;
+
+        // Joining or rejoining a game: ask afresh who has which profile picture.
+        this.webSocketService.sendCommand({ commandId: 'get-profile-pictures', gameId: event.gameId });
         break;
       }
+
+      case 'profile-pictures':
+        // The answer covers this game's players; a player missing from it has no picture.
+        this.pictureService.updatePictureFileIds(event.pictureFileIds, state.players.keys());
+        break;
 
       case 'table-snapshot': {
         const t = event.table;
