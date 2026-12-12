@@ -112,6 +112,7 @@ export class ActionPanelComponent implements OnChanges {
   /** What the status line says while it is someone else's move. */
   get waitingText(): string {
     if (this.seatPosition == null) return 'Watching this table';
+    if (this.tableState?.rebuy) return 'Hand on hold for rebuys';
     return this.tableState?.actionPosition != null ? 'Waiting for your turn' : 'Waiting for the next deal';
   }
 

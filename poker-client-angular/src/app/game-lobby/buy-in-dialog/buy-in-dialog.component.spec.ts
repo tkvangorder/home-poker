@@ -78,4 +78,29 @@ describe('BuyInDialogComponent', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('out of chips');
   });
+
+  it('shows a busted player how long the table will hold their seat', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-12T12:00:00Z'));
+    try {
+      fixture.componentRef.setInput('reason', 'rebuy');
+      fixture.componentRef.setInput('rebuyDeadline', '2026-12-12T12:00:30Z');
+      fixture.detectChanges();
+
+      const text: string = fixture.nativeElement.textContent;
+      expect(text).toContain('holding the next hand for you');
+      expect(text).toContain('30s');
+      expect(text).toContain('give up your seat');
+    } finally {
+      fixture.destroy();
+      jest.useRealTimers();
+    }
+  });
+
+  it('shows no countdown when nobody is waiting on the player', () => {
+    fixture.componentRef.setInput('reason', 'rebuy');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-countdown')).toBeNull();
+    expect(component.explanation).toContain('or stay and watch');
+  });
 });

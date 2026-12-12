@@ -562,6 +562,7 @@ public abstract class GameManager<T extends Game<T>> {
       case ResumeGame gameCommand -> resumeGame(gameCommand, game, gameContext);
       case BuyIn gameCommand -> buyIn(gameCommand, game, gameContext);
       case LeaveGame gameCommand -> leaveGame(gameCommand, game, gameContext);
+      case GiveUpSeat gameCommand -> giveUpSeat(gameCommand, game, gameContext);
       case GetGameState gameCommand -> getGameState(gameCommand, game, gameContext);
       case GetProfilePictures gameCommand -> getProfilePictures(gameCommand, game, gameContext);
       case PlayerConnectedCommand cmd -> handlePlayerConnected(cmd, gameContext);
@@ -782,6 +783,42 @@ public abstract class GameManager<T extends Game<T>> {
     removePlayerFromGame(player, game, gameContext,
         alias + " will leave after the current hand.",
         alias + " has left the game.");
+  }
+
+  /**
+   * A seated player who is out of chips steps away from the table instead of rebuying. The
+   * seat is freed at once, so a table holding the next deal for them stops waiting. Unlike
+   * {@link LeaveGame} the player stays in the game, and buying in later seats them again.
+   */
+  private void giveUpSeat(GiveUpSeat gameCommand, T game, GameContext gameContext) {
+    Player player = game.players().get(gameCommand.user().id());
+    if (player == null) {
+      throw new ValidationException("You have not joined this game.");
+    }
+    Table table = player.tableId() == null ? null : game.tables().get(player.tableId());
+    if (table == null) {
+      throw new ValidationException("You do not have a seat to give up.");
+    }
+    for (int position = 1; position <= table.numberOfSeats(); position++) {
+      Seat seat = table.seatAt(position);
+      if (seat.player() == null || !seat.player().userId().equals(player.userId())) {
+        continue;
+      }
+      if (seat.status() == Seat.Status.ACTIVE || seat.status() == Seat.Status.FOLDED) {
+        throw new ValidationException("You can give up your seat once the hand is over.");
+      }
+      if (player.chipCount() > 0) {
+        throw new ValidationException("You still have chips. Leave the game to give up your seat.");
+      }
+      seat.status(Seat.Status.EMPTY);
+      seat.player(null);
+      player.tableId(null);
+      gameContext.queueEvent(new PlayerUnseated(
+          Instant.now(), 0L, game.id(), player.userId(), table.id(), position));
+      gameContext.forceUpdate(true);
+      return;
+    }
+    throw new ValidationException("You do not have a seat to give up.");
   }
 
   /**

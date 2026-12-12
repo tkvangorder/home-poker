@@ -54,6 +54,14 @@ public final class Table {
   @Nullable
   @JsonProperty
   private Instant actionDeadline;
+  /**
+   * While the table holds the next deal for busted players to rebuy ({@link HandPhase#PREDEAL}),
+   * the moment that wait ends and players still without chips lose their seats. {@code null}
+   * otherwise.
+   */
+  @Nullable
+  @JsonProperty
+  private Instant rebuyDeadline;
   @JsonProperty
   private List<Card> communityCards;
   @JsonProperty

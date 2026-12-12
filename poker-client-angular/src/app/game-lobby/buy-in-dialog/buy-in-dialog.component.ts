@@ -4,6 +4,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { LangUtils } from '../../lib/lang.utils';
 import { BuyInPrompt } from './buy-in-prompt';
+import { CountdownComponent } from '../rebuy-wait/countdown.component';
 
 /** How long the buy-in button stays disabled after a click, so a double-click can't buy in twice. */
 const RESUBMIT_GUARD_MS = 2500;
@@ -14,7 +15,7 @@ const RESUBMIT_GUARD_MS = 2500;
  */
 @Component({
   selector: 'app-buy-in-dialog',
-  imports: [FormsModule],
+  imports: [FormsModule, CountdownComponent],
   templateUrl: './buy-in-dialog.component.html',
 })
 export class BuyInDialogComponent implements OnChanges, AfterViewInit {
@@ -24,6 +25,11 @@ export class BuyInDialogComponent implements OnChanges, AfterViewInit {
   @Input() maxBuyIn = 0;
   /** True when hands are already being dealt, so a new player waits for the next one. */
   @Input() gameUnderWay = false;
+  /**
+   * When the table stops holding the next hand for this player's rebuy and gives
+   * their seat up (ISO timestamp). Null when nobody is waiting on them.
+   */
+  @Input() rebuyDeadline: string | null = null;
 
   /** Dollars the player chose to buy in for. */
   @Output() buyIn = new EventEmitter<number>();
@@ -47,7 +53,9 @@ export class BuyInDialogComponent implements OnChanges, AfterViewInit {
 
   get explanation(): string {
     if (this.reason === 'rebuy') {
-      return 'Buy more chips to be dealt back in, or stay and watch.';
+      return this.rebuyDeadline
+        ? 'The table is holding the next hand for you. Buy more chips to be dealt back in.'
+        : 'Buy more chips to be dealt back in, or stay and watch.';
     }
     return this.gameUnderWay
       ? 'You need chips to play. Buy in and you’ll be dealt in on the next hand, or just watch.'

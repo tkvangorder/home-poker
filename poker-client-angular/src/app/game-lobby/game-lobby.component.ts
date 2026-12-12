@@ -16,8 +16,8 @@ import { ActionPanelComponent } from './action-panel/action-panel.component';
 import { SoundService } from '../sound/sound.service';
 import { TableSoundDirector } from '../sound/table-sound-director.service';
 import { BuyInDialogComponent } from './buy-in-dialog/buy-in-dialog.component';
-import { BuyInPrompt, buyInPrompt } from './buy-in-dialog/buy-in-prompt';
-import { Observable, combineLatest, map, distinctUntilChanged } from 'rxjs';
+import { BuyInPrompt, buyInPrompt, shouldGiveUpSeat } from './buy-in-dialog/buy-in-prompt';
+import { Observable, Subscription, combineLatest, map, distinctUntilChanged } from 'rxjs';
 
 type ActiveTab = 'table' | 'leaderboard' | 'messages';
 
@@ -55,10 +55,18 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
 
   /** Whether the local player needs chips before they can play, and why. */
   buyInPrompt$!: Observable<BuyInPrompt>;
+  /** While the local player's table is holding the next hand for their rebuy: when that ends. */
+  myRebuyDeadline$!: Observable<string | null>;
   /** Players who hold a seat; the server needs two before the game can start. */
   seatedCount$!: Observable<number>;
   /** The player chose "Just watch"; the dialog stays closed until they ask for it or get chips. */
   buyInDismissed = false;
+
+  /** The latest value of `myRebuyDeadline$`. */
+  private myRebuyDeadline: string | null = null;
+  /** The rebuy wait we already answered by giving up the seat. */
+  private gaveUpSeatFor: string | null = null;
+  private rebuyWaitSubscription: Subscription | null = null;
 
   get isAdmin(): boolean {
     const user = this.userService.getCurrentUser();
@@ -115,6 +123,20 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
       distinctUntilChanged()
     );
 
+    this.myRebuyDeadline$ = combineLatest([this.players$, this.tables$]).pipe(
+      map(([players, tables]) => {
+        const tableId = players.get(this.currentUserId)?.tableId;
+        const rebuy = tableId ? tables.get(tableId)?.rebuy : null;
+        return rebuy?.userIds.includes(this.currentUserId) ? rebuy.deadline : null;
+      }),
+      distinctUntilChanged()
+    );
+
+    this.rebuyWaitSubscription = this.myRebuyDeadline$.subscribe(deadline => {
+      this.myRebuyDeadline = deadline;
+      this.giveUpSeatIfWatching();
+    });
+
     this.seatedCount$ = this.players$.pipe(
       map(players => Array.from(players.values()).filter(p => p.tableId != null).length),
       distinctUntilChanged()
@@ -122,6 +144,7 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.rebuyWaitSubscription?.unsubscribe();
     this.soundDirector.stop();
     this.gameStateService.disconnect();
   }
@@ -158,6 +181,18 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
 
   watchInstead(): void {
     this.buyInDismissed = true;
+    this.giveUpSeatIfWatching();
+  }
+
+  /**
+   * A busted player who would rather watch frees their seat, so the table does not
+   * hold the next hand for them. Runs when they choose to watch and when their table
+   * starts waiting, because either can happen first.
+   */
+  private giveUpSeatIfWatching(): void {
+    if (!shouldGiveUpSeat(this.buyInDismissed, this.myRebuyDeadline, this.gaveUpSeatFor)) return;
+    this.gaveUpSeatFor = this.myRebuyDeadline;
+    this.webSocketService.sendCommand({ commandId: 'give-up-seat', gameId: this.gameId });
   }
 
   reopenBuyIn(): void {

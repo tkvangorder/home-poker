@@ -266,6 +266,7 @@
         [reason]="prompt"
         [maxBuyIn]="maxBuyIn"
         [gameUnderWay]="isActiveGame(gameStatus$ | async)"
+        [rebuyDeadline]="myRebuyDeadline$ | async"
         (buyIn)="buyIn($event)"
         (watch)="watchInstead()"
       />

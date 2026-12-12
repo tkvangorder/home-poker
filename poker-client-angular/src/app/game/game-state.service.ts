@@ -18,6 +18,14 @@ import {
 import { PlayerAction } from './game-commands';
 import { UserPictureService } from '../user/user-picture.service';
 
+/** The next deal is on hold while busted players decide whether to rebuy. */
+export interface RebuyWait {
+  /** When the wait ends and players still without chips lose their seats (ISO timestamp). */
+  deadline: string;
+  /** The players the table is still waiting on. */
+  userIds: string[];
+}
+
 export interface TableState {
   tableId: string;
   tableStatus: TableStatus | null;
@@ -44,6 +52,8 @@ export interface TableState {
   currentBet: number;
   minimumRaise: number;
   actionSeq: number;
+  /** Set while the table waits for busted players to rebuy; null otherwise. */
+  rebuy: RebuyWait | null;
 }
 
 export interface PlayerState {
@@ -107,7 +117,15 @@ function createInitialTableState(tableId: string, game: Pick<GameState, 'smallBl
     currentBet: 0,
     minimumRaise: 0,
     actionSeq: 0,
+    rebuy: null,
   };
+}
+
+/** The wait without this player; null once nobody is left to wait for. */
+function withoutRebuyer(rebuy: RebuyWait | null, userId: string): RebuyWait | null {
+  if (!rebuy || !rebuy.userIds.includes(userId)) return rebuy;
+  const userIds = rebuy.userIds.filter((id) => id !== userId);
+  return userIds.length > 0 ? { ...rebuy, userIds } : null;
 }
 
 function summariesToMap(summaries: SeatSummary[]): Map<number, SeatSummary> {
@@ -341,6 +359,24 @@ export class GameStateService implements OnDestroy {
         break;
       }
 
+      case 'player-unseated': {
+        const players = new Map(state.players);
+        const existing = players.get(event.userId);
+        if (existing) {
+          players.set(event.userId, { ...existing, tableId: null, seatPosition: null });
+        }
+        state.players = players;
+
+        this.updateTable(state, event.tableId, (t) => {
+          const seatSummaries = new Map(t.seatSummaries);
+          seatSummaries.delete(event.seatPosition);
+          return { ...t, seatSummaries, rebuy: withoutRebuyer(t.rebuy, event.userId) };
+        });
+        const name = this.getDisplayName(event.userId);
+        state.messages = [...state.messages, this.createInfoMessage(event.gameId, `${name} gave up their seat`)];
+        break;
+      }
+
       case 'game-message':
         state.messages = [...state.messages, event];
         break;
@@ -366,6 +402,11 @@ export class GameStateService implements OnDestroy {
           seatPosition: existing?.seatPosition ?? null,
         });
         state.players = players;
+        // A table waiting on this player to rebuy has one fewer to wait for.
+        const rebuyTable = existing?.tableId ? state.tables.get(existing.tableId) : undefined;
+        if (rebuyTable?.rebuy?.userIds.includes(event.userId)) {
+          this.updateTable(state, rebuyTable.tableId, (t) => ({ ...t, rebuy: withoutRebuyer(t.rebuy, event.userId) }));
+        }
         const name = this.getDisplayName(event.userId);
         state.messages = [...state.messages, this.createInfoMessage(event.gameId, `${name} bought in for ${LangUtils.formatCurrency(event.amount)}`)];
         break;
@@ -425,6 +466,8 @@ export class GameStateService implements OnDestroy {
         this.updateTable(state, event.tableId, (t) => ({
           ...t,
           phase: event.newPhase,
+          // The wait for rebuys lasts exactly as long as PREDEAL does.
+          rebuy: event.newPhase === 'PREDEAL' ? t.rebuy : null,
         }));
         break;
       }
@@ -433,6 +476,16 @@ export class GameStateService implements OnDestroy {
         this.updateTable(state, event.tableId, (t) => ({
           ...t,
           phase: 'WAITING_FOR_PLAYERS',
+          rebuy: null,
+        }));
+        break;
+      }
+
+      case 'waiting-for-rebuys': {
+        this.updateTable(state, event.tableId, (t) => ({
+          ...t,
+          phase: 'PREDEAL',
+          rebuy: { deadline: event.deadline, userIds: event.userIds },
         }));
         break;
       }
@@ -476,7 +529,9 @@ export class GameStateService implements OnDestroy {
           communityCards: [],
           pots: [],
           potTotal: 0,
-          phase: 'PREDEAL',
+          // Cards are going out. (Not PREDEAL: that phase means the deal is on hold.)
+          phase: 'DEAL',
+          rebuy: null,
           potResults: null,
           seatCards: new Map(),
           seatSummaries: summariesToMap(event.seats),
@@ -747,6 +802,15 @@ export class GameStateService implements OnDestroy {
         // What the seat on the clock owes. Normally this arrives with action-on-player, but a
         // client that joins or reconnects mid-turn only gets the snapshot, so work it out the
         // same way the server does: the table's bet less what that seat already has in.
+        // A client that joins or reconnects while the table waits for rebuys gets no
+        // waiting-for-rebuys event; the snapshot says who is broke and until when.
+        const rebuyUserIds = t.seats
+          .filter((s) => s.player?.status === 'BUYING_IN' && s.player.chipCount <= 0)
+          .map((s) => s.player!.user.id);
+        const rebuy = t.handPhase === 'PREDEAL' && t.rebuyDeadline && rebuyUserIds.length > 0
+          ? { deadline: t.rebuyDeadline, userIds: rebuyUserIds }
+          : null;
+
         const actionSeat = t.actionPosition != null ? t.seats[t.actionPosition - 1] : undefined;
         const callAmount = actionSeat ? Math.max(0, t.currentBet - actionSeat.currentBetAmount) : 0;
 
@@ -770,6 +834,7 @@ export class GameStateService implements OnDestroy {
           currentBet: t.currentBet,
           minimumRaise: t.minimumRaise,
           callAmount,
+          rebuy,
         }));
 
         // Update player seat positions and display names from the table snapshot

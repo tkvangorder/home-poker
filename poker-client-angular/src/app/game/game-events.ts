@@ -82,6 +82,16 @@ export interface PlayerSeatedEvent {
   tableId: string;
 }
 
+/** A busted player did not rebuy in time and gave up their seat. They are still in the game. */
+export interface PlayerUnseatedEvent {
+  eventType: 'player-unseated';
+  timestamp: string;
+  gameId: string;
+  userId: string;
+  tableId: string;
+  seatPosition: number;
+}
+
 export interface PlayerMovedTablesEvent {
   eventType: 'player-moved-tables';
   timestamp: string;
@@ -142,6 +152,16 @@ export interface WaitingForPlayersEvent {
   tableId: string;
   activePlayers: number;
   seatedPlayers: number;
+}
+
+/** The table is holding the next deal until these players rebuy or the deadline passes. */
+export interface WaitingForRebuysEvent {
+  eventType: 'waiting-for-rebuys';
+  timestamp: string;
+  gameId: string;
+  tableId: string;
+  userIds: string[];
+  deadline: string;
 }
 
 export type BlindType = 'SMALL' | 'BIG';
@@ -331,6 +351,7 @@ export type GameEvent =
   | GameMessageEvent
   | PlayerJoinedEvent
   | PlayerSeatedEvent
+  | PlayerUnseatedEvent
   | PlayerBuyInEvent
   | PlayerMovedTablesEvent
   | PlayerDisconnectedEvent
@@ -339,6 +360,7 @@ export type GameEvent =
   | TableStatusChangedEvent
   | HandPhaseChangedEvent
   | WaitingForPlayersEvent
+  | WaitingForRebuysEvent
   | HandStartedEvent
   | BlindPostedEvent
   | HoleCardsDealtEvent

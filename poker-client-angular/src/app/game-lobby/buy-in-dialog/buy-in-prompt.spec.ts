@@ -1,4 +1,4 @@
-import { buyInPrompt, BuyInPromptInput } from './buy-in-prompt';
+import { buyInPrompt, BuyInPromptInput, shouldGiveUpSeat } from './buy-in-prompt';
 
 function input(over: Partial<BuyInPromptInput> = {}): BuyInPromptInput {
   return {
@@ -61,5 +61,35 @@ describe('buyInPrompt', () => {
       tablePhase: 'FLOP_BETTING',
       seatStatus: 'WAITING',
     }))).toBe('rebuy');
+  });
+
+  it('offers a rebuy while the table holds the next deal for busted players', () => {
+    expect(buyInPrompt(input({
+      gameStatus: 'ACTIVE',
+      player: { chipCount: 0, tableId: 't1' },
+      tablePhase: 'PREDEAL',
+      seatStatus: 'ALL_IN',
+    }))).toBe('rebuy');
+  });
+});
+
+describe('shouldGiveUpSeat', () => {
+  const DEADLINE = '2026-12-12T12:00:30Z';
+
+  it('gives the seat up when a watching player is holding up their table', () => {
+    expect(shouldGiveUpSeat(true, DEADLINE, null)).toBe(true);
+  });
+
+  it('does nothing while the player has not chosen to watch', () => {
+    expect(shouldGiveUpSeat(false, DEADLINE, null)).toBe(false);
+  });
+
+  it('does nothing when no table is waiting on the player', () => {
+    expect(shouldGiveUpSeat(true, null, null)).toBe(false);
+  });
+
+  it('answers each wait only once', () => {
+    expect(shouldGiveUpSeat(true, DEADLINE, DEADLINE)).toBe(false);
+    expect(shouldGiveUpSeat(true, '2026-12-12T12:05:00Z', DEADLINE)).toBe(true);
   });
 });

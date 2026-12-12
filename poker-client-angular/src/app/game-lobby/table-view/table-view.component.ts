@@ -3,10 +3,12 @@ import { Component, Input } from '@angular/core';
 import { PhaserTableComponent } from '../phaser-table/phaser-table.component';
 import { TableState, PlayerState } from '../../game/game-state.service';
 import { GameStatus } from '../../game/game-models';
+import { CountdownComponent } from '../rebuy-wait/countdown.component';
+import { rebuyWaitText } from '../rebuy-wait/rebuy-wait';
 
 @Component({
   selector: 'app-table-view',
-  imports: [PhaserTableComponent],
+  imports: [PhaserTableComponent, CountdownComponent],
   templateUrl: './table-view.component.html',
   styleUrl: './table-view.component.css',
 })
@@ -24,5 +26,13 @@ export class TableViewComponent {
     if (this.gameStatus === 'PAUSED') return 'Game Paused';
     if (this.gameStatus === 'BALANCING') return 'Rebalancing Tables...';
     return '';
+  }
+
+  /** Who the table is holding the next deal for, or null when it is not waiting on a rebuy. */
+  get rebuyText(): string | null {
+    const rebuy = this.tableState?.rebuy;
+    if (!rebuy || this.showOverlay) return null;
+    const names = new Map(this.players.map((p) => [p.userId, p.displayName]));
+    return rebuyWaitText(rebuy.userIds, names, this.currentUserId);
   }
 }

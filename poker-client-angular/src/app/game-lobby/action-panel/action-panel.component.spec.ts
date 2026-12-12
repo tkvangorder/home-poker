@@ -30,6 +30,7 @@ function tableState(overrides: Partial<TableState>): TableState {
     currentBet: 50,
     minimumRaise: 50,
     actionSeq: 0,
+    rebuy: null,
     ...overrides,
   };
 }
