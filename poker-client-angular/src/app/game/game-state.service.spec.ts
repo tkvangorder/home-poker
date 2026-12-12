@@ -693,6 +693,14 @@ describe('GameStateService', () => {
       expect(table().rebuy).toBeNull();
     });
 
+    it('adds up everything a player has bought in for, for the stacks report', () => {
+      ws.events$.next(buyIn('user-2'));
+      ws.events$.next(buyIn('user-2'));
+      let buyInTotal: number | undefined;
+      service.getPlayers().subscribe((players) => (buyInTotal = players.get('user-2')?.buyInTotal));
+      expect(buyInTotal).toBe(10000);
+    });
+
     it('takes a player who did not rebuy out of their seat but keeps them in the game', () => {
       ws.events$.next(waitingForRebuys(['user-2']));
 

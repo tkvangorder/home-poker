@@ -103,4 +103,16 @@ describe('BuyInDialogComponent', () => {
     expect(fixture.nativeElement.querySelector('app-countdown')).toBeNull();
     expect(component.explanation).toContain('or stay and watch');
   });
+
+  it('words the dialog for an add-on, with a cancel instead of "just watch"', () => {
+    fixture.componentRef.setInput('reason', 'add-on');
+    setMax(4000);
+    const text: string = fixture.nativeElement.textContent;
+    expect(text).toContain('Add-on');
+    expect(text).toContain('Cancel');
+    expect(text).not.toContain('Just watch');
+    expect(component.submitLabel).toBe('Add $40');
+    component.amount = 50;
+    expect(component.problem).toBe('The most you can add is $40.');
+  });
 });

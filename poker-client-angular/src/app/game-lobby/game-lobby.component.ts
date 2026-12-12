@@ -61,6 +61,8 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
   seatedCount$!: Observable<number>;
   /** The player chose "Just watch"; the dialog stays closed until they ask for it or get chips. */
   buyInDismissed = false;
+  /** True while the add-on dialog (more chips for a player who still has some) is open. */
+  addOnOpen = false;
 
   /** The latest value of `myRebuyDeadline$`. */
   private myRebuyDeadline: string | null = null;
@@ -118,6 +120,8 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
           : null;
         // Having chips again re-arms the dialog for the next time they run out.
         if (player && player.chipCount > 0) this.buyInDismissed = false;
+        // Out of chips (or out of the game): the buy-in prompt takes over from an open add-on.
+        else this.addOnOpen = false;
         return buyInPrompt({ gameStatus, player, tablePhase: table?.phase ?? null, seatStatus });
       }),
       distinctUntilChanged()
@@ -193,6 +197,23 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
     if (!shouldGiveUpSeat(this.buyInDismissed, this.myRebuyDeadline, this.gaveUpSeatFor)) return;
     this.gaveUpSeatFor = this.myRebuyDeadline;
     this.webSocketService.sendCommand({ commandId: 'give-up-seat', gameId: this.gameId });
+  }
+
+  /**
+   * Cents the local player may still add to a stack of `chipCount`: 0 when they are
+   * at the maximum, null while the maximum is not known yet.
+   */
+  addOnRoom(chipCount: number): number | null {
+    return this.maxBuyIn > 0 ? Math.max(0, this.maxBuyIn - chipCount) : null;
+  }
+
+  openAddOn(): void {
+    this.addOnOpen = true;
+  }
+
+  addOn(amount: number): void {
+    this.addOnOpen = false;
+    this.buyIn(amount);
   }
 
   reopenBuyIn(): void {

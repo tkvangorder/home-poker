@@ -42,7 +42,12 @@ export class ActionPanelComponent implements OnChanges, OnDestroy {
   @Input() playerChipCount: number = 0;
   @Input() seatPosition: number | null = null;
 
+  /** Most chips a player may hold from buy-ins, in cents. 0 while unknown. */
+  @Input() maxBuyIn: number = 0;
+
   @Output() playerAction = new EventEmitter<PlayerAction>();
+  /** The player asked to add chips to their stack (the "$" beside the settings). */
+  @Output() addOn = new EventEmitter<void>();
 
   /** The bet/raise-to amount that the Bet/Raise button will send, in cents. Always legal. */
   betAmount: number = 0;
@@ -117,6 +122,16 @@ export class ActionPanelComponent implements OnChanges, OnDestroy {
    *  Raise from Bet — independent of whether *this* seat still owes chips. */
   get hasOpenBet(): boolean {
     return (this.tableState?.currentBet ?? 0) > 0;
+  }
+
+  /** The add-on is for a seated player who still has chips; a player with none gets the buy-in dialog. */
+  get showAddOn(): boolean {
+    return this.seatPosition != null && this.playerChipCount > 0;
+  }
+
+  /** True when the stack is already at the most a player may buy in for. */
+  get addOnFull(): boolean {
+    return this.maxBuyIn > 0 && this.playerChipCount >= this.maxBuyIn;
   }
 
   /** What the status line says while it is someone else's move. */

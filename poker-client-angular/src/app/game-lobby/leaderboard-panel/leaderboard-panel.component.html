@@ -1,27 +1,8 @@
 <div class="flex flex-col h-full">
-  <h2 class="text-lg font-semibold mb-3 text-base-content/70 uppercase tracking-wider">Leaderboard</h2>
-
-  @if (showBuyIn && isRegistered) {
-      <div class="mb-4">
-        <label class="label pb-1">
-          <span class="label-text">Add chips (USD)</span>
-          @if (maxBuyIn > 0) {
-            <span class="label-text-alt">Remaining: {{ formatChips(remainingBuyIn) }}</span>
-          }
-        </label>
-        <div class="flex gap-2">
-          <div class="join flex-1">
-            <span class="join-item flex items-center px-3 bg-base-300 text-base-content/70 font-medium">$</span>
-            <input type="number" class="input input-bordered input-sm join-item flex-1"
-                   placeholder="0" [(ngModel)]="buyInAmount" min="0" [max]="remainingBuyInDollars || null" step="1">
-          </div>
-          @if (remainingBuyIn > 0) {
-            <button class="btn btn-outline btn-sm" (click)="setMaxBuyIn()">Max</button>
-          }
-          <button class="btn btn-primary btn-sm" [disabled]="!isBuyInValid" (click)="onBuyIn()">Buy In</button>
-        </div>
-      </div>
-  }
+  <div class="mb-3 flex items-baseline justify-between gap-3">
+    <h2 class="text-lg font-semibold text-base-content/70 uppercase tracking-wider">Leaderboard</h2>
+    <button type="button" class="link link-primary text-sm" (click)="stacksReportOpen = true">Stacks Report</button>
+  </div>
 
   <div class="overflow-y-auto flex-1">
     <table class="table table-sm w-full">
@@ -57,3 +38,7 @@
     </table>
   </div>
 </div>
+
+@if (stacksReportOpen) {
+  <app-stacks-report [players]="players" [currentUserId]="currentUserId" (closed)="stacksReportOpen = false" />
+}

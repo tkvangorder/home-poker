@@ -596,4 +596,31 @@ describe('ActionPanelComponent', () => {
       expect(raise.textContent?.replace(/\s+/g, ' ').trim()).toBe('Raise To $1.00 (2 BB)');
     });
   });
+
+  describe('add-on button', () => {
+    const ts = tableState({ actionPosition: 1 });
+    const button = (): HTMLButtonElement | null =>
+      (fixture.nativeElement as HTMLElement).querySelector('.panel-settings__add-on');
+
+    it('sits beside the settings for a seated player with chips, and asks for an add-on', () => {
+      setInputs(fixture, cmp, ts, 1000, 3);
+      const asked = jest.fn();
+      cmp.addOn.subscribe(asked);
+      expect(button()!.title).toBe('Add-on');
+      button()!.click();
+      expect(asked).toHaveBeenCalledTimes(1);
+    });
+
+    it('is disabled at the maximum buy-in', () => {
+      cmp.maxBuyIn = 1000;
+      setInputs(fixture, cmp, ts, 1000, 3);
+      expect(button()!.disabled).toBe(true);
+      expect(button()!.title).toContain('maximum buy-in');
+    });
+
+    it('is not shown to a spectator or to a player with no chips', () => {
+      setInputs(fixture, cmp, ts, 0, 3);
+      expect(button()).toBeNull();
+    });
+  });
 });

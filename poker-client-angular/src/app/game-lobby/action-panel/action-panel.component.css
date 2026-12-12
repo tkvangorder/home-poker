@@ -242,6 +242,26 @@
 .panel-settings {
   position: relative;
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.panel-settings__add-on {
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.panel-settings__add-on:disabled {
+  opacity: 0.35;
+  pointer-events: auto;
+  cursor: not-allowed;
+}
+
+.panel-settings__add-on:disabled:hover {
+  color: rgba(246, 239, 224, 0.6);
+  background: none;
 }
 
 .panel-settings__toggle {

@@ -37,6 +37,13 @@
       @if (buyInDismissed && (buyInPrompt$ | async) !== 'none') {
         <button class="btn btn-primary btn-sm" (click)="reopenBuyIn()">Buy in</button>
       }
+      <!-- Before the first hand there is no action panel, so the add-on lives here. -->
+      @if ((gameStatus$ | async) === 'SEATING' && ((myChipCount$ | async) ?? 0) > 0) {
+        <button class="btn btn-outline btn-sm" type="button"
+                [disabled]="addOnRoom((myChipCount$ | async) ?? 0) === 0"
+                [title]="addOnRoom((myChipCount$ | async) ?? 0) === 0 ? 'You are at the maximum buy-in' : 'Add chips to your stack'"
+                (click)="openAddOn()">Add-on</button>
+      }
       <button class="btn btn-ghost btn-sm" type="button" (click)="toggleSound()"
               [attr.aria-pressed]="!(soundMuted$ | async)">
         {{ (soundMuted$ | async) ? 'Sound off' : 'Sound on' }}
@@ -56,9 +63,6 @@
           <app-leaderboard-panel
             [players]="getPlayersArray(players)"
             [currentUserId]="currentUserId"
-            [showBuyIn]="(gameStatus$ | async) !== 'SCHEDULED'"
-            [maxBuyIn]="maxBuyIn"
-            (buyIn)="buyIn($event)"
           />
         }
       </div>
@@ -94,9 +98,6 @@
               <app-leaderboard-panel
                 [players]="getPlayersArray(players)"
                 [currentUserId]="currentUserId"
-                [showBuyIn]="true"
-                [maxBuyIn]="maxBuyIn"
-                (buyIn)="buyIn($event)"
               />
             }
           } @else {
@@ -154,7 +155,9 @@
               [tableState]="tableState"
               [playerChipCount]="(myChipCount$ | async) ?? 0"
               [seatPosition]="(mySeatPosition$ | async) ?? null"
+              [maxBuyIn]="maxBuyIn"
               (playerAction)="sendPlayerAction($event, tableState.tableId)"
+              (addOn)="openAddOn()"
             />
           </div>
         }
@@ -187,9 +190,6 @@
               <app-leaderboard-panel
                 [players]="getPlayersArray(players)"
                 [currentUserId]="currentUserId"
-                [showBuyIn]="true"
-                [maxBuyIn]="maxBuyIn"
-                (buyIn)="buyIn($event)"
               />
             }
           </div>
@@ -210,7 +210,9 @@
               [tableState]="tableState"
               [playerChipCount]="(myChipCount$ | async) ?? 0"
               [seatPosition]="(mySeatPosition$ | async) ?? null"
+              [maxBuyIn]="maxBuyIn"
               (playerAction)="sendPlayerAction($event, tableState.tableId)"
+              (addOn)="openAddOn()"
             />
           </div>
         }
@@ -252,7 +254,6 @@
           <app-leaderboard-panel
             [players]="getPlayersArray(players)"
             [currentUserId]="currentUserId"
-            [showBuyIn]="false"
           />
         }
       </div>
@@ -269,6 +270,15 @@
         [rebuyDeadline]="myRebuyDeadline$ | async"
         (buyIn)="buyIn($event)"
         (watch)="watchInstead()"
+      />
+    }
+    <!-- Add-on: a player who still has chips tops up, from the "$" beside the bet settings. -->
+    @if (prompt === 'none' && addOnOpen) {
+      <app-buy-in-dialog
+        reason="add-on"
+        [maxBuyIn]="addOnRoom((myChipCount$ | async) ?? 0) ?? 0"
+        (buyIn)="addOn($event)"
+        (watch)="addOnOpen = false"
       />
     }
   }

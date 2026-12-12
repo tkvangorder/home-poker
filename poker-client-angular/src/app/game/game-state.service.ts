@@ -63,6 +63,8 @@ export interface PlayerState {
   tableId: string | null;
   /** 1-indexed seat position (1..numberOfSeats), or null if not seated. */
   seatPosition: number | null;
+  /** Everything this player has bought in for this game, in cents. */
+  buyInTotal: number;
 }
 
 export interface GameState {
@@ -307,6 +309,7 @@ export class GameStateService implements OnDestroy {
           chipCount: s.chipCount,
           tableId,
           seatPosition: s.seatPosition,
+          buyInTotal: 0,
         });
       }
     }
@@ -333,6 +336,7 @@ export class GameStateService implements OnDestroy {
             chipCount: 0,
             tableId: null,
             seatPosition: null,
+            buyInTotal: 0,
           });
           // Someone new at the game: ask again who has which profile picture.
           this.webSocketService.sendCommand({ commandId: 'get-profile-pictures', gameId: event.gameId });
@@ -400,6 +404,7 @@ export class GameStateService implements OnDestroy {
           chipCount: event.newChipCount,
           tableId: existing?.tableId ?? null,
           seatPosition: existing?.seatPosition ?? null,
+          buyInTotal: (existing?.buyInTotal ?? 0) + event.amount,
         });
         state.players = players;
         // A table waiting on this player to rebuy has one fewer to wait for.
@@ -421,6 +426,7 @@ export class GameStateService implements OnDestroy {
           chipCount: existing?.chipCount ?? 0,
           tableId: event.toTableId,
           seatPosition: existing?.seatPosition ?? null,
+          buyInTotal: existing?.buyInTotal ?? 0,
         });
         state.players = players;
 
@@ -735,6 +741,7 @@ export class GameStateService implements OnDestroy {
             chipCount: player.chipCount,
             tableId: player.tableId,
             seatPosition: null,
+            buyInTotal: player.buyInTotal ?? 0,
           });
         }
         state.players = players;

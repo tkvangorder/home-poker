@@ -15,8 +15,19 @@
       <span class="action-panel__waiting">{{ waitingText }}</span>
     }
 
-    <!-- Panel settings: always reachable, also while waiting -->
+    <!-- Add-on and panel settings: always reachable, also while waiting -->
     <div class="panel-settings">
+      @if (showAddOn) {
+        <button
+          type="button"
+          class="panel-settings__toggle panel-settings__add-on"
+          [disabled]="addOnFull"
+          (click)="addOn.emit()"
+          [attr.aria-label]="addOnFull ? 'Add-on: you are at the maximum buy-in' : 'Add-on'"
+          [title]="addOnFull ? 'Add-on: you are at the maximum buy-in' : 'Add-on'">
+          $
+        </button>
+      }
       <button
         type="button"
         class="panel-settings__toggle"

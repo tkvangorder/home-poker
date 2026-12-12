@@ -11,7 +11,7 @@
 
     <div class="form-control mt-5">
       <label class="label pb-1" for="buy-in-amount">
-        <span class="label-text font-semibold">Buy-in amount</span>
+        <span class="label-text font-semibold">{{ amountLabel }}</span>
         @if (maxBuyIn > 0) {
           <span class="label-text-alt">Up to {{ format(maxBuyIn) }}</span>
         }
@@ -36,7 +36,7 @@
     </div>
 
     <div class="modal-action">
-      <button type="button" class="btn btn-ghost" (click)="watch.emit()">Just watch</button>
+      <button type="button" class="btn btn-ghost" (click)="watch.emit()">{{ cancelLabel }}</button>
       <button type="submit" class="btn btn-primary" [disabled]="!!problem || submitting">{{ submitLabel }}</button>
     </div>
   </form>
