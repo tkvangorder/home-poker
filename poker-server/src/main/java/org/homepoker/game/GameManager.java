@@ -124,6 +124,23 @@ public abstract class GameManager<T extends Game<T>> {
       player.disconnectedAt(null);
     }
 
+    // A game read back from storage has a separate copy of each seated player inside the
+    // seat. Game-level code (buy-ins) changes the player in game.players() while table code
+    // reads the one in the seat, so they must be the same object or the two drift apart:
+    // a rebuy would never reach the table.
+    for (Table table : game.tables().values()) {
+      if (table.seats() == null) {
+        continue;
+      }
+      for (Seat seat : table.seats()) {
+        Player seated = seat.player();
+        Player player = seated == null ? null : game.players().get(seated.userId());
+        if (player != null) {
+          seat.player(player);
+        }
+      }
+    }
+
     // Create table managers for any existing tables (handles persistence reload + deck recovery)
     for (Table table : game.tables().values()) {
       tableManagers.put(table.id(), createTableManagerForExistingTable(table));

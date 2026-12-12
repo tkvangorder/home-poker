@@ -107,6 +107,32 @@ public final class GameManagerTestFixture {
   }
 
   /**
+   * Convenience scenario: {@link #singleTableMidHand()} after a server restart. The game has
+   * been through storage, which leaves every seat holding its own copy of the player rather
+   * than the object in {@code game.players()}, and a new manager has been built on it.
+   */
+  public static GameManagerTestFixture singleTableMidHandReloadedFromStorage() {
+    CashGame game = buildSingleTableMidHandManager().getGame();
+    for (Table table : game.tables().values()) {
+      for (Seat seat : table.seats()) {
+        Player player = seat.player();
+        if (player != null) {
+          seat.player(Player.builder()
+              .user(player.user())
+              .status(player.status())
+              .chipCount(player.chipCount())
+              .buyInTotal(player.buyInTotal())
+              .reBuys(player.reBuys())
+              .addOns(player.addOns())
+              .tableId(player.tableId())
+              .build());
+        }
+      }
+    }
+    return new GameManagerTestFixture(new TestableGameManager(game));
+  }
+
+  /**
    * A bare game in {@link GameStatus#SEATING} with no tables and no players. Intended for
    * tests that drive the listener / connect / disconnect plumbing in isolation; the game has
    * never started a hand.
