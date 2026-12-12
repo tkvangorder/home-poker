@@ -235,6 +235,20 @@ Requests a snapshot of the current game state. The server responds with a `GameS
 
 ---
 
+#### GetProfilePictures
+
+Requests which uploaded file is the profile picture of each player in the game. The server responds with a `ProfilePictures` user event sent only to the requesting user. Outside a game, `GET /users/pictures` (REST) returns the same map for all users.
+
+| Field    | Type   | Description       |
+|----------|--------|-------------------|
+| `gameId` | String | Target game ID    |
+| `user`   | User   | (server-injected) |
+
+**commandId:** `get-profile-pictures`
+**Accepted in states:** Any
+
+---
+
 ### Table-Level Commands
 
 Table-level commands target a specific table within a game. They implement `TableCommand` (which extends `GameCommand`) and include a `tableId` field. Commands are routed through either `TableManager.applyCommand()` (common) or a game-specific subclass like `TexasHoldemTableManager.applySubcommand()`.
@@ -824,6 +838,23 @@ A snapshot of a specific table's state, sent in response to a `GetTableState` co
 **eventType:** `table-snapshot`
 
 `TableSnapshot` is itself a `UserEvent` and is delivered only to the requesting user. It carries no `sequenceNumber` of its own — `streamSeq` is the resume point for the table stream, distinct from the snapshot's identity.
+
+---
+
+#### ProfilePictures
+
+Which uploaded file is the profile picture of each player in the game, sent in response to a `GetProfilePictures` command. It covers only this game's players; a player who is not in the map has no picture. Download a picture with `GET /files/{fileId}` (bearer token required).
+
+| Field            | Type                 | Description                              |
+|------------------|----------------------|------------------------------------------|
+| `timestamp`      | Instant              | When the answer was produced             |
+| `userId`         | String               | Requesting player ID                     |
+| `gameId`         | String               | Game ID                                  |
+| `pictureFileIds` | Map<String, String>  | `userId → ID of their picture file`, for this game's players |
+
+**eventType:** `profile-pictures`
+
+`ProfilePictures` is a `UserEvent`, delivered only to the requesting user, and carries no `sequenceNumber`. Nothing is pushed when a picture changes; ask again to pick up changes.
 
 ---
 

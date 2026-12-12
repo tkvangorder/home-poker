@@ -12,6 +12,7 @@ import org.homepoker.model.event.UserEvent;
 import org.homepoker.model.event.game.*;
 import org.homepoker.model.event.table.TableStatusChanged;
 import org.homepoker.model.event.user.GameSnapshot;
+import org.homepoker.model.event.user.ProfilePictures;
 import org.homepoker.model.event.user.UserMessage;
 import org.homepoker.lib.exception.ValidationException;
 import org.homepoker.model.MessageSeverity;
@@ -97,6 +98,16 @@ public abstract class GameManager<T extends Game<T>> {
    * (PAUSE_AFTER_HAND on all tables, then PAUSED when all tables are PAUSED).
    */
   private boolean pauseGameRequested;
+
+  /**
+   * Looks up every user's profile picture file ID (user ID to file ID). Supplied by
+   * whoever creates the manager; until then nobody has a picture.
+   */
+  private Supplier<Map<String, String>> profilePictureLookup = Map::of;
+
+  public void setProfilePictureLookup(Supplier<Map<String, String>> profilePictureLookup) {
+    this.profilePictureLookup = profilePictureLookup;
+  }
 
   public GameManager(T game, UserManager userManager, SecurityUtilities securityUtilities) {
     this.game = game;
@@ -552,6 +563,7 @@ public abstract class GameManager<T extends Game<T>> {
       case BuyIn gameCommand -> buyIn(gameCommand, game, gameContext);
       case LeaveGame gameCommand -> leaveGame(gameCommand, game, gameContext);
       case GetGameState gameCommand -> getGameState(gameCommand, game, gameContext);
+      case GetProfilePictures gameCommand -> getProfilePictures(gameCommand, game, gameContext);
       case PlayerConnectedCommand cmd -> handlePlayerConnected(cmd, gameContext);
       case PlayerDisconnectedCommand cmd -> handlePlayerDisconnected(cmd, gameContext);
       case AdminViewingReplayCommand cmd -> handleAdminViewingReplay(cmd, gameContext);
@@ -863,6 +875,20 @@ public abstract class GameManager<T extends Game<T>> {
         player.disconnectedAt(now);
       }
     }
+  }
+
+  /**
+   * Answer the requesting user, and only them, with the profile picture file ID of each
+   * player in this game who has a picture.
+   */
+  private void getProfilePictures(GetProfilePictures gameCommand, T game, GameContext gameContext) {
+    Map<String, String> pictureFileIds = new HashMap<>(profilePictureLookup.get());
+    pictureFileIds.keySet().retainAll(game.players().keySet());
+    gameContext.queueEvent(new ProfilePictures(
+        Instant.now(),
+        gameCommand.user().id(),
+        game.id(),
+        Map.copyOf(pictureFileIds)));
   }
 
   private void getGameState(GetGameState gameCommand, T game, GameContext gameContext) {

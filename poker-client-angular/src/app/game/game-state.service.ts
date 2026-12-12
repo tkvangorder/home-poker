@@ -16,6 +16,7 @@ import {
   SeatSummary,
 } from './game-events';
 import { PlayerAction } from './game-commands';
+import { UserPictureService } from '../user/user-picture.service';
 
 export interface TableState {
   tableId: string;
@@ -57,6 +58,9 @@ export interface PlayerState {
 export interface GameState {
   gameId: string | null;
   status: GameStatus | null;
+  /** The game's blinds in cents, from the game snapshot; 0 until it arrives. */
+  smallBlind: number;
+  bigBlind: number;
   players: Map<string, PlayerState>;
   tables: Map<string, TableState>;
   messages: Array<ClientGameMessage | UserMessageEvent>;
@@ -66,13 +70,20 @@ function createInitialState(): GameState {
   return {
     gameId: null,
     status: null,
+    smallBlind: 0,
+    bigBlind: 0,
     players: new Map(),
     tables: new Map(),
     messages: [],
   };
 }
 
-function createInitialTableState(tableId: string): TableState {
+/**
+ * A table we have not heard anything about yet. It starts with the game's blinds:
+ * the only table event that carries them is `hand-started`, which a client that
+ * joins or reconnects in the middle of a hand never receives for that hand.
+ */
+function createInitialTableState(tableId: string, game: Pick<GameState, 'smallBlind' | 'bigBlind'>): TableState {
   return {
     tableId,
     tableStatus: null,
@@ -80,8 +91,8 @@ function createInitialTableState(tableId: string): TableState {
     dealerPosition: null,
     smallBlindPosition: null,
     bigBlindPosition: null,
-    smallBlindAmount: 0,
-    bigBlindAmount: 0,
+    smallBlindAmount: game.smallBlind,
+    bigBlindAmount: game.bigBlind,
     communityCards: [],
     pots: [],
     potTotal: 0,
@@ -120,6 +131,7 @@ export class GameStateService implements OnDestroy {
 
   private statusSubscription: Subscription | null = null;
   private toasterService = inject(ToasterService);
+  private pictureService = inject(UserPictureService);
   private displayNames = new Map<string, string>();
 
   /** Every event, re-emitted after it has been applied to the state. */
@@ -246,7 +258,7 @@ export class GameStateService implements OnDestroy {
     updater: (table: TableState) => TableState
   ): void {
     const tables = new Map(state.tables);
-    const existing = tables.get(tableId) ?? createInitialTableState(tableId);
+    const existing = tables.get(tableId) ?? createInitialTableState(tableId, state);
     tables.set(tableId, updater(existing));
     state.tables = tables;
   }
@@ -304,6 +316,8 @@ export class GameStateService implements OnDestroy {
             tableId: null,
             seatPosition: null,
           });
+          // Someone new at the game: ask again who has which profile picture.
+          this.webSocketService.sendCommand({ commandId: 'get-profile-pictures', gameId: event.gameId });
         }
         state.players = players;
         const name = this.getDisplayName(event.userId);
@@ -321,7 +335,7 @@ export class GameStateService implements OnDestroy {
 
         if (!state.tables.has(event.tableId)) {
           const tables = new Map(state.tables);
-          tables.set(event.tableId, createInitialTableState(event.tableId));
+          tables.set(event.tableId, createInitialTableState(event.tableId, state));
           state.tables = tables;
         }
         break;
@@ -371,7 +385,7 @@ export class GameStateService implements OnDestroy {
 
         if (!state.tables.has(event.toTableId)) {
           const tables = new Map(state.tables);
-          tables.set(event.toTableId, createInitialTableState(event.toTableId));
+          tables.set(event.toTableId, createInitialTableState(event.toTableId, state));
           state.tables = tables;
         }
         const name = this.getDisplayName(event.userId);
@@ -653,6 +667,8 @@ export class GameStateService implements OnDestroy {
 
       case 'game-snapshot': {
         state.status = event.status;
+        state.smallBlind = event.smallBlind;
+        state.bigBlind = event.bigBlind;
 
         const players = new Map<string, PlayerState>();
         for (const player of event.players) {
@@ -671,8 +687,16 @@ export class GameStateService implements OnDestroy {
         // Ensure table entries exist for all table IDs and request each table's state
         const tables = new Map(state.tables);
         for (const tableId of event.tableIds) {
-          if (!tables.has(tableId)) {
-            tables.set(tableId, createInitialTableState(tableId));
+          const existing = tables.get(tableId);
+          if (!existing) {
+            tables.set(tableId, createInitialTableState(tableId, state));
+          } else if (!existing.bigBlindAmount) {
+            // A table created before the snapshot arrived has no blinds yet.
+            tables.set(tableId, {
+              ...existing,
+              smallBlindAmount: event.smallBlind,
+              bigBlindAmount: event.bigBlind,
+            });
           }
           this.webSocketService.sendCommand({
             commandId: 'get-table-state',
@@ -681,8 +705,16 @@ export class GameStateService implements OnDestroy {
           });
         }
         state.tables = tables;
+
+        // Joining or rejoining a game: ask afresh who has which profile picture.
+        this.webSocketService.sendCommand({ commandId: 'get-profile-pictures', gameId: event.gameId });
         break;
       }
+
+      case 'profile-pictures':
+        // The answer covers this game's players; a player missing from it has no picture.
+        this.pictureService.updatePictureFileIds(event.pictureFileIds, state.players.keys());
+        break;
 
       case 'table-snapshot': {
         const t = event.table;
@@ -712,6 +744,12 @@ export class GameStateService implements OnDestroy {
           });
         }
 
+        // What the seat on the clock owes. Normally this arrives with action-on-player, but a
+        // client that joins or reconnects mid-turn only gets the snapshot, so work it out the
+        // same way the server does: the table's bet less what that seat already has in.
+        const actionSeat = t.actionPosition != null ? t.seats[t.actionPosition - 1] : undefined;
+        const callAmount = actionSeat ? Math.max(0, t.currentBet - actionSeat.currentBetAmount) : 0;
+
         this.updateTable(state, t.id, (existing) => ({
           ...existing,
           tableStatus: t.status,
@@ -731,7 +769,7 @@ export class GameStateService implements OnDestroy {
           actionDeadline: t.actionDeadline,
           currentBet: t.currentBet,
           minimumRaise: t.minimumRaise,
-          callAmount: 0,
+          callAmount,
         }));
 
         // Update player seat positions and display names from the table snapshot

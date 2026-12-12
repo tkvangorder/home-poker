@@ -58,7 +58,7 @@ cd poker-client-angular && npm test         # same tests, direct
 - `poker/` — Hand ranking (`BitwisePokerRanker` is the one used in production) and `Deck`
 - `recording/` — Event store for admin hand replay (`EventRecorder`, `EventRecorderService`)
 - `security/` — JWT auth with Spring Security (`JwtTokenService`, `JwtAuthenticationFilter`, `WebSecurityConfiguration`)
-- `rest/` — REST controllers (`AuthenticationController`, `UserController`, `CashGameController`, `ReplayController`, `SpaForwardingController`)
+- `rest/` — REST controllers (`AuthenticationController`, `UserController`, `UserPictureController`, `CashGameController`, `ReplayController`, `SpaForwardingController`)
 - `websocket/` — WebSocket handler for real-time game updates
 - `user/` — User management with MongoDB (`UserManager`, `UserRepository`)
 - `threading/` — `VirtualThreadManager` (virtual threads, plus the single-thread mode used for debugging and tests)
@@ -83,7 +83,7 @@ cd poker-client-angular && npm test         # same tests, direct
 ## Design Docs
 
 - `cash-game-state-management.md` — game- and table-level state machines (`GameStatus`, `HandPhase`), betting rounds, side pots, table balancing. Read it before state machine work, alongside `GameManager` and `TexasHoldemTableManager`.
-- `design-decisions.md` — the why behind shipped features: event sequence numbers, presence and disconnect eviction, the event store and admin replay, showdown winning cards, deterministic decks, the combined build, and the Phaser table. Read the relevant section before changing one of those areas, and update it when a design decision changes.
+- `design-decisions.md` — the why behind shipped features: event sequence numbers, presence and disconnect eviction, the event store and admin replay, showdown winning cards, deterministic decks, the combined build, the Phaser table, and profile pictures. Read the relevant section before changing one of those areas, and update it when a design decision changes.
 
 ## Configuration
 

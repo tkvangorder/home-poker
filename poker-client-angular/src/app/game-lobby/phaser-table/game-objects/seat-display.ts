@@ -42,6 +42,8 @@ export interface SeatView {
   isFolded: boolean;
   /** This seat belongs to the person looking at the screen. */
   isLocalUser: boolean;
+  /** Texture of the player's profile picture, or null to show their initial. */
+  avatarKey: string | null;
 }
 
 /** How to deal this seat's hole cards in: after `delayMs`, from an offset relative to the seat. */
@@ -63,6 +65,7 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
   private plate: Phaser.GameObjects.Graphics;
   private timer: Phaser.GameObjects.Graphics;
   private avatar: Phaser.GameObjects.Graphics;
+  private avatarImage: Phaser.GameObjects.Image;
   private avatarText: Phaser.GameObjects.Text;
   private nameText: Phaser.GameObjects.Text;
   private stackText: Phaser.GameObjects.Text;
@@ -118,6 +121,9 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
 
     this.avatar = new Phaser.GameObjects.Graphics(scene);
     this.add(this.avatar);
+
+    this.avatarImage = new Phaser.GameObjects.Image(scene, 0, 0, TEX.glow).setVisible(false);
+    this.add(this.avatarImage);
 
     this.avatarText = new Phaser.GameObjects.Text(scene, 0, 0, '', {
       fontFamily: DISPLAY_FONT,
@@ -197,7 +203,7 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
     this.timerLevel = level;
     if (secondsLabel !== this.timerSeconds) {
       this.timerSeconds = secondsLabel;
-      if (this.view?.isActive) this.avatarText.setText(secondsLabel);
+      if (this.view?.isActive) this.avatarText.setText(secondsLabel).setVisible(true);
     }
     if (this.view?.isActive) {
       this.drawTimer();
@@ -262,6 +268,11 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
 
   // --- rendering ------------------------------------------------------------
 
+  /** Hide the picture and let go of its texture, which the scene may be about to free. */
+  private hideAvatarImage(): void {
+    this.avatarImage.setTexture(TEX.glow).setVisible(false);
+  }
+
   private renderEmpty(): void {
     this.setVisible(true);
     this.setEmphasis('idle');
@@ -269,6 +280,7 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
     this.plate.clear();
     this.timer.clear();
     this.avatar.clear();
+    this.hideAvatarImage();
     this.avatarText.setVisible(false);
     this.nameText.setVisible(false);
     this.stackText.setVisible(false);
@@ -344,10 +356,23 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
       this.avatar.lineStyle(1.5, PALETTE.brass, this.winner ? 1 : 0.45);
       this.avatar.strokeCircle(avX, plateY, avR);
     }
+    // A profile picture fills the disc. On the clock it is dimmed so the countdown reads over it.
+    const countdown = active && this.timerSeconds ? this.timerSeconds : '';
+    const pictureKey = view.avatarKey && this.scene.textures.exists(view.avatarKey) ? view.avatarKey : null;
+    if (pictureKey) {
+      this.avatarImage.setTexture(pictureKey);
+      this.avatarImage.setDisplaySize((avR - 1) * 2, (avR - 1) * 2);
+      this.avatarImage.setPosition(avX, plateY);
+      if (active) this.avatarImage.setTint(0x555555);
+      else this.avatarImage.clearTint();
+      this.avatarImage.setVisible(true);
+    } else {
+      this.hideAvatarImage();
+    }
     this.avatarText.setFontSize(Math.round(avR * 1.0));
-    this.avatarText.setText(active && this.timerSeconds ? this.timerSeconds : view.name.charAt(0).toUpperCase());
+    this.avatarText.setText(countdown || view.name.charAt(0).toUpperCase());
     this.avatarText.setPosition(avX, plateY);
-    this.avatarText.setVisible(true);
+    this.avatarText.setVisible(!pictureKey || countdown !== '');
 
     // Name and stack.
     const textX = avX + radius + 3;

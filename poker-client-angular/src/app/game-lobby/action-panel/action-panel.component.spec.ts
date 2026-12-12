@@ -1,10 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { SimpleChange } from '@angular/core';
 
-import {
-  ActionPanelComponent,
-  STEP_UNIT_STORAGE_KEY,
-} from './action-panel.component';
+import { ActionPanelComponent } from './action-panel.component';
+import { STEP_UNIT_STORAGE_KEY } from './bet-format';
 import { TableState } from '../../game/game-state.service';
 import { PlayerAction } from '../../game/game-commands';
 
@@ -131,15 +129,15 @@ describe('ActionPanelComponent', () => {
     });
   });
 
-  describe('preset bet sizing', () => {
-    it('Min snaps to the minimum legal raise-to amount (currentBet + minimumRaise)', () => {
-      const ts = tableState({ currentBet: 50, callAmount: 25, minimumRaise: 100 });
+  describe('preset bets (one click places the bet)', () => {
+    it('Min raises to the minimum legal raise-to amount (currentBet + minimumRaise)', () => {
+      const ts = tableState({ currentBet: 50, callAmount: 25, minimumRaise: 100, actionPosition: 2 });
       setInputs(fixture, cmp, ts, 1000, 2);
       cmp.setMin();
-      expect(cmp.betAmount).toBe(150);
+      expect(emitted).toEqual([{ type: 'raise', amount: 150 }]);
     });
 
-    it('½ Pot snaps to half the total pot, clamped to legal range', () => {
+    it('½ Pot bets half the total pot', () => {
       const ts = tableState({
         phase: 'FLOP_BETTING',
         currentBet: 0,
@@ -149,10 +147,10 @@ describe('ActionPanelComponent', () => {
       });
       setInputs(fixture, cmp, ts, 1000, 3);
       cmp.setHalfPot();
-      expect(cmp.betAmount).toBe(200);
+      expect(emitted).toEqual([{ type: 'bet', amount: 200 }]);
     });
 
-    it('Pot snaps to the full pot, clamped to legal range', () => {
+    it('Pot bets the full pot, clamped to the stack', () => {
       const ts = tableState({
         phase: 'FLOP_BETTING',
         currentBet: 0,
@@ -162,19 +160,94 @@ describe('ActionPanelComponent', () => {
       });
       setInputs(fixture, cmp, ts, 1000, 3);
       cmp.setFullPot();
-      expect(cmp.betAmount).toBe(300);
+      expect(emitted).toEqual([{ type: 'bet', amount: 300 }]);
+
+      emitted.length = 0;
+      setInputs(fixture, cmp, ts, 120, 3);
+      cmp.setFullPot();
+      expect(emitted).toEqual([{ type: 'bet', amount: 120 }]);
     });
 
-    it('Max snaps to the player chip count (all-in)', () => {
-      const ts = tableState({ currentBet: 50, callAmount: 25, minimumRaise: 100 });
+    describe('pot sizing counts the bets made on this street', () => {
+      const bettor = { seatPosition: 2, userId: 'a', status: 'ACTIVE' as const, chipCount: 800, currentBetAmount: 200 };
+      const me = { seatPosition: 3, userId: 'u', status: 'ACTIVE' as const, chipCount: 2000, currentBetAmount: 0 };
+      // Flop: 400 in the pot from pre-flop, seat 2 has bet 200, action on seat 3.
+      const facingBet = tableState({
+        phase: 'FLOP_BETTING',
+        pots: [{ amount: 400, seatPositions: [2, 3] }],
+        currentBet: 200,
+        callAmount: 200,
+        minimumRaise: 200,
+        actionPosition: 3,
+        seatSummaries: new Map([[2, bettor], [3, me]]),
+      });
+
+      it('totalPot is the pots plus the bets on the felt', () => {
+        setInputs(fixture, cmp, facingBet, 2000, 3);
+        expect(cmp.totalPot).toBe(600);
+      });
+
+      it('Pot raises by the pot as it stands after calling', () => {
+        // Call 200 -> pot is 800; raise by 800 on top of the 200 bet -> raise to 1000.
+        setInputs(fixture, cmp, facingBet, 2000, 3);
+        cmp.setFullPot();
+        expect(emitted).toEqual([{ type: 'raise', amount: 1000 }]);
+      });
+
+      it('½ Pot raises by half the pot as it stands after calling', () => {
+        setInputs(fixture, cmp, facingBet, 2000, 3);
+        cmp.setHalfPot();
+        expect(emitted).toEqual([{ type: 'raise', amount: 600 }]);
+      });
+
+      it('counts the blinds pre-flop, including this seat\'s own', () => {
+        // Blinds 25/50, no pot yet. Big blind (seat 3) has the option: pot is 100 after
+        // the small blind completed. Pot raise = 50 + 100 = raise to 150.
+        const preflop = tableState({
+          currentBet: 50,
+          callAmount: 0,
+          minimumRaise: 50,
+          actionPosition: 3,
+          seatSummaries: new Map([
+            [2, { ...bettor, currentBetAmount: 50 }],
+            [3, { ...me, currentBetAmount: 50 }],
+          ]),
+        });
+        setInputs(fixture, cmp, preflop, 950, 3);
+        cmp.setFullPot();
+        expect(emitted).toEqual([{ type: 'raise', amount: 150 }]);
+      });
+    });
+
+    it('All in raises to the whole stack', () => {
+      const ts = tableState({ currentBet: 50, callAmount: 25, minimumRaise: 100, actionPosition: 2 });
       setInputs(fixture, cmp, ts, 750, 2);
       cmp.setMax();
-      expect(cmp.betAmount).toBe(750);
+      expect(emitted).toEqual([{ type: 'raise', amount: 750 }]);
+    });
+
+    it('sends nothing when it is not this seat\'s turn or a raise is not possible', () => {
+      const notMine = tableState({ currentBet: 50, callAmount: 50, actionPosition: 2 });
+      setInputs(fixture, cmp, notMine, 1000, 3);
+      cmp.setMax();
+
+      const cannotRaise = tableState({ currentBet: 200, callAmount: 200, actionPosition: 3 });
+      setInputs(fixture, cmp, cannotRaise, 200, 3);
+      cmp.setMin();
+      expect(emitted).toEqual([]);
+    });
+
+    it('the arrows only adjust the amount', () => {
+      const ts = tableState({ currentBet: 50, callAmount: 0, actionPosition: 3 });
+      setInputs(fixture, cmp, ts, 1000, 3);
+      cmp.bumpBet(1);
+      expect(cmp.betAmount).toBe(150);
+      expect(emitted).toEqual([]);
     });
   });
 
   describe('raise sizing', () => {
-    it('the reported bug: blinds 25/50, preflop default raise is 100 (not 50)', () => {
+    it('facing a bet, the box starts at the level to call and cannot be sent as a raise', () => {
       // BB has posted 50; UTG is first to act facing currentBet=50, minimumRaise=50.
       const ts = tableState({
         smallBlindAmount: 25,
@@ -185,6 +258,38 @@ describe('ActionPanelComponent', () => {
         actionPosition: 4,
       });
       setInputs(fixture, cmp, ts, 1000, 4);
+      expect(cmp.betAmount).toBe(50);
+      expect(cmp.betText).toBe('0.50');
+      expect(cmp.isRaiseSized).toBe(false);
+      cmp.submitBet();
+      expect(emitted).toEqual([]);
+
+      // One arrow click reaches the minimum raise, which can be sent.
+      cmp.bumpBet(1);
+      expect(cmp.betAmount).toBe(100);
+      cmp.submitBet();
+      expect(emitted).toEqual([{ type: 'raise', amount: 100 }]);
+    });
+
+    it('keeps the call level in the box across table updates during the turn', () => {
+      const ts = tableState({ currentBet: 200, callAmount: 200, minimumRaise: 100, actionPosition: 3 });
+      setInputs(fixture, cmp, ts, 1000, 3);
+      const ts2 = { ...ts };
+      cmp.tableState = ts2;
+      cmp.ngOnChanges({ tableState: new SimpleChange(ts, ts2, false) });
+      expect(cmp.betAmount).toBe(200);
+    });
+
+    it('with no bet open, the box starts at one big blind', () => {
+      const ts = tableState({ phase: 'FLOP_BETTING', currentBet: 0, callAmount: 0, actionPosition: 3 });
+      setInputs(fixture, cmp, ts, 1000, 3);
+      expect(cmp.betAmount).toBe(50);
+      expect(cmp.isRaiseSized).toBe(true);
+    });
+
+    it('with the option to check an open bet (big blind), the box starts at the minimum raise', () => {
+      const ts = tableState({ currentBet: 50, callAmount: 0, minimumRaise: 50, actionPosition: 3 });
+      setInputs(fixture, cmp, ts, 1000, 3);
       expect(cmp.betAmount).toBe(100);
     });
 
@@ -197,7 +302,7 @@ describe('ActionPanelComponent', () => {
       });
       setInputs(fixture, cmp, ts, 1000, 3);
       expect(cmp.minBet).toBe(300);
-      expect(cmp.betAmount).toBe(300);
+      expect(cmp.betAmount).toBe(200);
     });
 
     it('max raise-to includes chips already committed this round (BB all-in)', () => {
@@ -214,7 +319,7 @@ describe('ActionPanelComponent', () => {
       setInputs(fixture, cmp, ts, 950, 3);
       expect(cmp.maxBet).toBe(1000);
       cmp.setMax();
-      expect(cmp.betAmount).toBe(1000);
+      expect(emitted).toEqual([{ type: 'raise', amount: 1000 }]);
     });
 
     it('collapses min raise to all-in when the player cannot make the min raise', () => {
@@ -228,10 +333,12 @@ describe('ActionPanelComponent', () => {
       setInputs(fixture, cmp, ts, 150, 3);
       expect(cmp.maxBet).toBe(150);
       expect(cmp.minBet).toBe(150);
+      expect(cmp.betAmount).toBe(50);
+      cmp.bumpBet(1);
       expect(cmp.betAmount).toBe(150);
     });
 
-    it('resets the default to the smallest legal raise when action transitions to this seat', () => {
+    it('resets the box to the call level when action transitions to this seat', () => {
       const tsOther = tableState({
         currentBet: 50,
         callAmount: 50,
@@ -251,7 +358,7 @@ describe('ActionPanelComponent', () => {
       cmp.ngOnChanges({
         tableState: new SimpleChange(tsOther, tsMine, false),
       });
-      expect(cmp.betAmount).toBe(100);
+      expect(cmp.betAmount).toBe(50);
     });
 
     it("preserves the user's bet adjustment across event ticks during this seat's turn", () => {
@@ -327,36 +434,117 @@ describe('ActionPanelComponent', () => {
     });
   });
 
-  describe('slider step unit toggle', () => {
-    it('defaults to BB step', () => {
-      const ts = tableState({ smallBlindAmount: 25, bigBlindAmount: 50 });
+  describe('arrow step', () => {
+    const ts = tableState({ smallBlindAmount: 25, bigBlindAmount: 50, currentBet: 50, minimumRaise: 50 });
+
+    it('moves the bet by one big blind by default', () => {
       setInputs(fixture, cmp, ts, 1000, 3);
-      expect(cmp.stepUnit).toBe('BB');
-      expect(cmp.step).toBe(50);
+      expect(cmp.stepCents).toBe(50);
+      cmp.bumpBet(1);
+      expect(cmp.betAmount).toBe(150);
+      expect(cmp.betText).toBe('1.50');
     });
 
-    it('switches step to small blind on toggle', () => {
-      const ts = tableState({ smallBlindAmount: 25, bigBlindAmount: 50 });
-      setInputs(fixture, cmp, ts, 1000, 3);
-      cmp.toggleStepUnit();
-      expect(cmp.stepUnit).toBe('SB');
-      expect(cmp.step).toBe(25);
+    it('never steps outside the legal range', () => {
+      setInputs(fixture, cmp, ts, 120, 3);
+      cmp.bumpBet(-1);
+      expect(cmp.betAmount).toBe(100);
+      cmp.bumpBet(1);
+      expect(cmp.betAmount).toBe(120);
     });
 
-    it('persists the step unit choice across sessions', () => {
-      const ts = tableState({ smallBlindAmount: 25, bigBlindAmount: 50 });
+    it('uses the small blind or a custom amount when chosen, and remembers it', () => {
       setInputs(fixture, cmp, ts, 1000, 3);
-      cmp.toggleStepUnit();
-      expect(localStorage.getItem(STEP_UNIT_STORAGE_KEY)).toBe('SB');
+      cmp.setStepUnit('SB');
+      expect(cmp.stepCents).toBe(25);
 
-      // New component instance — should pick up the saved preference.
-      const fixture2 = TestBed.createComponent(ActionPanelComponent);
-      const cmp2 = fixture2.componentInstance;
-      cmp2.tableState = ts;
-      cmp2.playerChipCount = 1000;
-      cmp2.seatPosition = 3;
-      fixture2.detectChanges();
-      expect(cmp2.stepUnit).toBe('SB');
+      const box = document.createElement('input');
+      box.value = '2.5';
+      cmp.onCustomStepInput(box);
+      expect(cmp.settings.stepUnit).toBe('CUSTOM');
+      expect(cmp.stepCents).toBe(250);
+
+      const cmp2 = TestBed.createComponent(ActionPanelComponent).componentInstance;
+      expect(cmp2.settings.stepUnit).toBe('CUSTOM');
+      expect(cmp2.stepCents).toBe(250);
+    });
+
+    it('carries over a step unit saved by the older panel', () => {
+      localStorage.setItem(STEP_UNIT_STORAGE_KEY, 'SB');
+      const cmp2 = TestBed.createComponent(ActionPanelComponent).componentInstance;
+      expect(cmp2.settings.stepUnit).toBe('SB');
+    });
+  });
+
+  describe('bet box', () => {
+    const ts = tableState({ smallBlindAmount: 25, bigBlindAmount: 50, currentBet: 50, minimumRaise: 50 });
+
+    function type(text: string): HTMLInputElement {
+      const box = document.createElement('input');
+      box.value = text;
+      cmp.onBetInput(box);
+      return box;
+    }
+
+    it('shows the default bet in dollars with two decimals', () => {
+      setInputs(fixture, cmp, ts, 1000, 3);
+      expect(cmp.betText).toBe('1.00');
+    });
+
+    it('reads typed dollars as cents and formats them on blur', () => {
+      setInputs(fixture, cmp, ts, 1000, 3);
+      const box = type('2.5');
+      expect(cmp.betAmount).toBe(250);
+      expect(box.value).toBe('2.5');
+      cmp.onBetBlur(box);
+      expect(box.value).toBe('2.50');
+    });
+
+    it('strips anything that is not part of a dollar amount', () => {
+      setInputs(fixture, cmp, ts, 1000, 3);
+      expect(type('$3.759x').value).toBe('3.75');
+      expect(cmp.betAmount).toBe(375);
+    });
+
+    it('keeps the amount to send legal while typing, and snaps the text on blur', () => {
+      setInputs(fixture, cmp, ts, 1000, 3);
+      const box = type('5000');
+      expect(cmp.betAmount).toBe(1000);
+      cmp.onBetBlur(box);
+      expect(box.value).toBe('10.00');
+
+      type('');
+      expect(cmp.betAmount).toBe(100);
+    });
+
+    it('does not overwrite what is being typed when a table update arrives', () => {
+      setInputs(fixture, cmp, ts, 1000, 3);
+      type('2.');
+      const ts2 = { ...ts };
+      cmp.tableState = ts2;
+      cmp.ngOnChanges({ tableState: new SimpleChange(ts, ts2, false) });
+      expect(cmp.betText).toBe('2.');
+      expect(cmp.betAmount).toBe(200);
+    });
+
+    it('is typed in big blinds when amounts are shown in big blinds', () => {
+      setInputs(fixture, cmp, ts, 1000, 3);
+      cmp.setDisplay('BB');
+      expect(cmp.betText).toBe('2');
+      type('3.5');
+      expect(cmp.betAmount).toBe(175);
+      expect(cmp.fmt(175)).toBe('3.5 BB');
+      expect(cmp.fmtSub(175)).toBe('$1.75');
+    });
+
+    it('shows big blinds beside dollars in "both" mode', () => {
+      setInputs(fixture, cmp, ts, 1000, 3);
+      cmp.setDisplay('BOTH');
+      expect(cmp.fmt(250)).toBe('$2.50');
+      expect(cmp.fmtSub(250)).toBe('5 BB');
+      fixture.detectChanges();
+      const raise: HTMLElement = fixture.nativeElement.querySelector('.action-btn--raise');
+      expect(raise.textContent?.replace(/\s+/g, ' ').trim()).toBe('Raise To $1.00 (2 BB)');
     });
   });
 });

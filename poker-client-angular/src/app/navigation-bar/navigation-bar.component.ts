@@ -4,14 +4,17 @@ import {
   HostListener,
   OnInit,
   ViewChild,
+  inject,
 } from '@angular/core';
 import { UserService } from '../user/user-service';
-import { Observable, map } from 'rxjs';
+import { Observable, map, of, switchMap } from 'rxjs';
 import { AsyncPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ToastDisplayComponent } from '../toaster/toast-display.component';
 import { ModalService } from '../modal/modal.service';
 import { AboutComponent } from './about/about/about.component';
+import { ProfilePictureComponent } from './profile-picture/profile-picture.component';
+import { UserPictureService } from '../user/user-picture.service';
 
 @Component({
   selector: 'app-navigation-bar',
@@ -26,6 +29,8 @@ export class NavigationBarComponent implements OnInit {
 
   @ViewChild('themeDropDown')
   themeDropDown!: ElementRef;
+
+  private readonly pictureService = inject(UserPictureService);
 
   constructor(
     public userService: UserService,
@@ -55,6 +60,11 @@ export class NavigationBarComponent implements OnInit {
     .observeCurrentUser()
     .pipe(map((user) => user?.roles?.includes('ADMIN') ?? false));
 
+  /** The signed-in user's own picture, or null to fall back to the stock avatar. */
+  myPicture$: Observable<string | null> = this.userService
+    .observeCurrentUser()
+    .pipe(switchMap((user) => (user?.id ? this.pictureService.observe(user.id) : of(null))));
+
   @HostListener('document:click', ['$event'])
   onDocumentClick(event: MouseEvent) {
     if (
@@ -78,6 +88,11 @@ export class NavigationBarComponent implements OnInit {
   selectTheme(theme: string) {
     this.themeDropDown.nativeElement.open = false;
     localStorage.setItem(NavigationBarComponent.THEME_KEY, theme);
+  }
+
+  openProfilePicture() {
+    this.closeProfileDropdown();
+    this.modalService.openDialog(ProfilePictureComponent);
   }
 
   openAbout() {

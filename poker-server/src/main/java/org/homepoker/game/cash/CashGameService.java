@@ -13,6 +13,7 @@ import org.homepoker.recording.EventRecorderService;
 import org.homepoker.security.SecurityUtilities;
 import org.homepoker.threading.VirtualThreadManager;
 import org.homepoker.user.UserManager;
+import org.homepoker.user.UserPictureService;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.mongodb.core.MongoOperations;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -39,6 +40,7 @@ public class CashGameService {
   private final MongoOperations mongoOperations;
   private final VirtualThreadManager threadManager;
   private final EventRecorderService eventRecorderService;
+  private final UserPictureService userPictureService;
 
   @Nullable
   private final ScheduledFuture<?> gamesScheduler;
@@ -54,13 +56,14 @@ public class CashGameService {
 
   public CashGameService(CashGameRepository gameRepository, UserManager userManager, SecurityUtilities securityUtilities,
                          MongoOperations mongoOperations, VirtualThreadManager threadManager, GameServerProperties gameServerProperties,
-                         EventRecorderService eventRecorderService) {
+                         EventRecorderService eventRecorderService, UserPictureService userPictureService) {
     this.gameRepository = gameRepository;
     this.userManager = userManager;
     this.mongoOperations = mongoOperations;
     this.securityUtilities = securityUtilities;
     this.threadManager = threadManager;
     this.eventRecorderService = eventRecorderService;
+    this.userPictureService = userPictureService;
 
     // Set up a scheduled task to run a game "tick" based on the game loop interval.
     if (gameServerProperties.gameLoopIntervalMilliseconds() == 0) {
@@ -183,7 +186,9 @@ public class CashGameService {
           CashGame game = gameRepository.findById(gameId).orElseThrow(
               () -> new ResourceNotFound("The cash game [" + gameId + "] does not exist.")
           );
-          return new CashGameManager(game, this,  userManager, securityUtilities, eventRecorderService);
+          CashGameManager manager = new CashGameManager(game, this,  userManager, securityUtilities, eventRecorderService);
+          manager.setProfilePictureLookup(userPictureService::getPictureFileIds);
+          return manager;
         });
   }
 

@@ -4,7 +4,9 @@ import { Subject } from 'rxjs';
 import { GameStateService } from './game-state.service';
 import { GameWebSocketService, ConnectionStatus } from './game-websocket.service';
 import { ToasterService } from '../toaster/toaster.service';
+import { UserPictureService } from '../user/user-picture.service';
 import { CardSuit, CardValue } from '../poker/poker-models';
+import { Table } from './game-models';
 import {
   AdminViewingReplayEvent,
   BlindPostedEvent,
@@ -16,6 +18,7 @@ import {
   PlayerReconnectedEvent,
   SeatSummary,
   ShowdownResultEvent,
+  TableSnapshotEvent,
   UserMessageEvent,
 } from './game-events';
 
@@ -70,14 +73,17 @@ function handStarted(seats: SeatSummary[]): HandStartedEvent {
 describe('GameStateService', () => {
   let service: GameStateService;
   let ws: FakeWebSocketService;
+  let pictures: { updatePictureFileIds: jest.Mock };
 
   beforeEach(() => {
     ws = new FakeWebSocketService();
+    pictures = { updatePictureFileIds: jest.fn() };
     TestBed.configureTestingModule({
       providers: [
         GameStateService,
         { provide: GameWebSocketService, useValue: ws },
         { provide: ToasterService, useValue: { displayToast: jest.fn() } },
+        { provide: UserPictureService, useValue: pictures },
       ],
     });
     service = TestBed.inject(GameStateService);
@@ -482,6 +488,148 @@ describe('GameStateService', () => {
       } satisfies PlayerActedEvent);
 
       expect(getMessages().at(-1)!.message).toMatch(/raises to \$0\.90 \(all in\)$/);
+    });
+  });
+
+  describe('blinds after joining or reconnecting mid-hand', () => {
+    function blinds(): { small: number; big: number } | undefined {
+      let result: { small: number; big: number } | undefined;
+      service.getTableState(TABLE_ID).subscribe((t) => {
+        result = t ? { small: t.smallBlindAmount, big: t.bigBlindAmount } : undefined;
+      });
+      return result;
+    }
+
+    function gameSnapshot(): GameEvent {
+      return {
+        eventType: 'game-snapshot',
+        timestamp: '2026-05-09T00:00:00Z',
+        userId: 'user-1',
+        gameId: GAME_ID,
+        gameName: 'Friday',
+        status: 'ACTIVE',
+        startTime: '2026-05-09T00:00:00Z',
+        smallBlind: 25,
+        bigBlind: 50,
+        players: [],
+        tableIds: [TABLE_ID],
+      } as GameEvent;
+    }
+
+    function tableSnapshot(): GameEvent {
+      return {
+        eventType: 'table-snapshot',
+        timestamp: '2026-05-09T00:00:01Z',
+        userId: 'user-1',
+        gameId: GAME_ID,
+        table: {
+          id: TABLE_ID,
+          seats: [],
+          status: 'PLAYING',
+          handPhase: 'FLOP_BETTING',
+          dealerPosition: 1,
+          actionPosition: 2,
+          smallBlindPosition: 2,
+          bigBlindPosition: 3,
+          lastRaiserPosition: null,
+          currentBet: 0,
+          minimumRaise: 50,
+          handNumber: 7,
+          phaseStartedAt: null,
+          actionDeadline: null,
+          communityCards: [],
+          pots: [],
+        },
+      } as GameEvent;
+    }
+
+    describe('amount to call', () => {
+      function callAmount(): number | undefined {
+        let result: number | undefined;
+        service.getTableState(TABLE_ID).subscribe((t) => (result = t?.callAmount));
+        return result;
+      }
+
+      function snapshotFacingBet(actionPosition: number | null): GameEvent {
+        const event = tableSnapshot() as TableSnapshotEvent;
+        const seatWith = (userId: string, currentBetAmount: number) => ({
+          status: 'ACTIVE',
+          player: { user: { id: userId }, chipCount: 1000 },
+          currentBetAmount,
+          isAllIn: false,
+          cards: null,
+        });
+        // Seat 1 has bet 200; seat 2 has 50 in; seat 3 has matched the bet.
+        event.table = {
+          ...event.table,
+          currentBet: 200,
+          actionPosition,
+          seats: [seatWith('a', 200), seatWith('b', 50), seatWith('c', 200)] as unknown as Table['seats'],
+        };
+        return event;
+      }
+
+      it('is what the seat on the clock still owes', () => {
+        ws.events$.next(snapshotFacingBet(2));
+        expect(callAmount()).toBe(150);
+      });
+
+      it('is zero for a seat that has already matched the bet', () => {
+        ws.events$.next(snapshotFacingBet(3));
+        expect(callAmount()).toBe(0);
+      });
+
+      it('is zero when nobody is on the clock', () => {
+        ws.events$.next(snapshotFacingBet(null));
+        expect(callAmount()).toBe(0);
+      });
+    });
+
+    it('knows the blinds from the snapshots alone, without a hand-started event', () => {
+      ws.events$.next(gameSnapshot());
+      ws.events$.next(tableSnapshot());
+      expect(blinds()).toEqual({ small: 25, big: 50 });
+    });
+
+    it('fills in the blinds of a table that was created before the game snapshot', () => {
+      ws.events$.next(tableSnapshot());
+      expect(blinds()).toEqual({ small: 0, big: 0 });
+      ws.events$.next(gameSnapshot());
+      expect(blinds()).toEqual({ small: 25, big: 50 });
+    });
+
+    it('asks for everyone\'s profile pictures when the game snapshot arrives', () => {
+      ws.events$.next(gameSnapshot());
+      expect(ws.sentCommands).toContainEqual({ commandId: 'get-profile-pictures', gameId: GAME_ID });
+    });
+
+    it('asks again when a new player joins the game', () => {
+      ws.events$.next({
+        eventType: 'player-joined',
+        timestamp: '2026-05-09T00:00:02Z',
+        gameId: GAME_ID,
+        userId: 'user-9',
+      } as GameEvent);
+      expect(ws.sentCommands).toContainEqual({ commandId: 'get-profile-pictures', gameId: GAME_ID });
+    });
+
+    it('hands the profile picture answer to the picture service', () => {
+      ws.events$.next({
+        eventType: 'profile-pictures',
+        timestamp: '2026-05-09T00:00:02Z',
+        userId: 'user-1',
+        gameId: GAME_ID,
+        pictureFileIds: { 'user-2': 'file-7' },
+      });
+      const [ids, covered] = pictures.updatePictureFileIds.mock.calls[0];
+      expect(ids).toEqual({ 'user-2': 'file-7' });
+      expect([...covered]).toEqual([]);
+    });
+
+    it('still takes the blinds of each hand from hand-started', () => {
+      ws.events$.next(gameSnapshot());
+      ws.events$.next(handStarted([]));
+      expect(blinds()).toEqual({ small: 5, big: 10 });
     });
   });
 });

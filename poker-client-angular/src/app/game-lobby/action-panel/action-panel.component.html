@@ -14,63 +14,152 @@
     } @else {
       <span class="action-panel__waiting">{{ waitingText }}</span>
     }
+
+    <!-- Panel settings: always reachable, also while waiting -->
+    <div class="panel-settings">
+      <button
+        type="button"
+        class="panel-settings__toggle"
+        [class.panel-settings__toggle--open]="settingsOpen"
+        (click)="toggleSettings()"
+        aria-label="Bet panel settings"
+        aria-haspopup="dialog"
+        [attr.aria-expanded]="settingsOpen"
+        title="Bet panel settings">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+      </button>
+
+      @if (settingsOpen) {
+        <div class="panel-settings__popover" role="dialog" aria-label="Bet panel settings">
+          <div class="panel-settings__group">
+            <span class="panel-settings__label">Arrows change the bet by</span>
+            <div class="panel-settings__choices">
+              @for (unit of stepChoices; track unit) {
+                <button
+                  type="button"
+                  class="panel-settings__choice"
+                  [class.panel-settings__choice--on]="settings.stepUnit === unit"
+                  [attr.aria-pressed]="settings.stepUnit === unit"
+                  (click)="setStepUnit(unit)">
+                  {{ stepLabel(unit) }}
+                </button>
+              }
+            </div>
+            @if (settings.stepUnit === 'CUSTOM') {
+              <label class="panel-settings__custom">
+                <span>$</span>
+                <input
+                  #customStep
+                  type="text"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  aria-label="Custom step in dollars"
+                  [value]="customStepText"
+                  (input)="onCustomStepInput(customStep)"
+                  (blur)="onCustomStepBlur(customStep)" />
+                <span class="panel-settings__note">per click</span>
+              </label>
+            } @else {
+              <span class="panel-settings__note">{{ dollars(stepCents) }} per click</span>
+            }
+          </div>
+
+          <div class="panel-settings__group">
+            <span class="panel-settings__label">Show amounts in</span>
+            <div class="panel-settings__choices">
+              @for (choice of displayChoices; track choice.value) {
+                <button
+                  type="button"
+                  class="panel-settings__choice"
+                  [class.panel-settings__choice--on]="settings.display === choice.value"
+                  [attr.aria-pressed]="settings.display === choice.value"
+                  (click)="setDisplay(choice.value)">
+                  {{ choice.label }}
+                </button>
+              }
+            </div>
+            <span class="panel-settings__note">
+              @switch (settings.display) {
+                @case ('BB') { Bets are typed in big blinds. }
+                @case ('BOTH') { Dollars, with big blinds in parentheses. }
+                @default { Dollars only. }
+              }
+            </span>
+          </div>
+        </div>
+      }
+    </div>
   </div>
 
   <div class="flex flex-col gap-3"
        [class.opacity-40]="!isMyTurn"
        [class.pointer-events-none]="!isMyTurn">
 
-    <!-- Sizing row: presets + numeric input + slider + step unit toggle -->
-    <div class="flex items-center gap-2 flex-wrap">
-      <div class="join">
-        <button class="btn btn-xs join-item" [disabled]="!isMyTurn" (click)="setMin()">Min</button>
-        <button class="btn btn-xs join-item" [disabled]="!isMyTurn" (click)="setHalfPot()">½ Pot</button>
-        <button class="btn btn-xs join-item" [disabled]="!isMyTurn" (click)="setFullPot()">Pot</button>
-        <button class="btn btn-xs join-item" [disabled]="!isMyTurn" (click)="setMax()">Max</button>
+    <!-- Sizing row: one-click preset bets, then the bet box and its arrows -->
+    <div class="sizing">
+      <div class="sizing__presets">
+        <button type="button" class="preset" [disabled]="!isMyTurn || !canSubmitBet" (click)="setMin()" title="Bet the minimum now">Min</button>
+        <button type="button" class="preset" [disabled]="!isMyTurn || !canSubmitBet" (click)="setHalfPot()" title="Bet half the pot now">½ Pot</button>
+        <button type="button" class="preset" [disabled]="!isMyTurn || !canSubmitBet" (click)="setFullPot()" title="Bet the pot now">Pot</button>
+        <button type="button" class="preset" [disabled]="!isMyTurn || !canSubmitBet" (click)="setMax()" title="Go all in now">All in</button>
       </div>
 
-      <div class="join">
+      <div class="stepper">
         <button
           type="button"
-          class="btn btn-xs join-item"
+          class="stepper__arrow"
           [disabled]="!isMyTurn || betAmount <= minBet"
           (click)="bumpBet(-1)"
-          title="Decrease bet by 1 BB">−</button>
-        <input
-          type="number"
-          class="input input-bordered input-xs w-24 text-right font-mono join-item"
-          [min]="minBet"
-          [max]="maxBet"
-          [step]="step"
-          [(ngModel)]="betAmount"
-          [disabled]="!isMyTurn"
-        />
+          [attr.aria-label]="'Lower bet by ' + dollars(stepCents)"
+          [title]="'Lower bet by ' + dollars(stepCents)">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="3.5"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 9l7 7 7-7" />
+          </svg>
+        </button>
+
+        <label class="stepper__field">
+          @if (!betInBlinds) {
+            <span class="stepper__unit">$</span>
+          }
+          <input
+            #betBox
+            type="text"
+            inputmode="decimal"
+            autocomplete="off"
+            class="stepper__input"
+            aria-label="Bet amount"
+            [value]="betText"
+            [disabled]="!isMyTurn"
+            (focus)="onBetFocus(betBox)"
+            (input)="onBetInput(betBox)"
+            (blur)="onBetBlur(betBox)"
+            (keydown)="onBetKeydown($event, betBox)" />
+          @if (betInBlinds) {
+            <span class="stepper__unit">BB</span>
+          }
+          @if (fmtSub(betAmount); as other) {
+            <span class="stepper__other">({{ other }})</span>
+          }
+        </label>
+
         <button
           type="button"
-          class="btn btn-xs join-item"
+          class="stepper__arrow"
           [disabled]="!isMyTurn || betAmount >= maxBet"
           (click)="bumpBet(1)"
-          title="Increase bet by 1 BB">+</button>
+          [attr.aria-label]="'Raise bet by ' + dollars(stepCents)"
+          [title]="'Raise bet by ' + dollars(stepCents)">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="3.5"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 15l7-7 7 7" />
+          </svg>
+        </button>
       </div>
-
-      <input
-        type="range"
-        class="range range-primary range-xs flex-1 min-w-[120px]"
-        [min]="minBet"
-        [max]="maxBet"
-        [step]="step"
-        [(ngModel)]="betAmount"
-        [disabled]="!isMyTurn"
-      />
-
-      <button
-        type="button"
-        class="btn btn-xs btn-outline w-12"
-        [disabled]="!isMyTurn"
-        (click)="toggleStepUnit()"
-        [title]="'Slider step: ' + (stepUnit === 'BB' ? 'big blind' : 'small blind') + '. Click to switch.'">
-        {{ stepUnit }}
-      </button>
     </div>
 
     <!-- Action row: 3 equal-width buttons -->
@@ -81,17 +170,23 @@
 
       <button class="action-btn action-btn--call" [disabled]="!isMyTurn" (click)="checkOrCall()">
         @if (hasBetToCall) {
-          Call {{ formatCents(effectiveCallAmount) }}
+          Call {{ fmt(effectiveCallAmount) }}
+          @if (fmtSub(effectiveCallAmount); as other) {
+            <span class="action-btn__sub">({{ other }})</span>
+          }
         } @else {
           Check
         }
       </button>
 
-      <button class="action-btn action-btn--raise" [disabled]="!isMyTurn || !canSubmitBet" (click)="submitBet()">
-        @if (hasOpenBet) {
-          Raise To {{ formatCents(betAmount) }}
+      <button class="action-btn action-btn--raise" [disabled]="!isMyTurn || !canSubmitBet || !isRaiseSized" (click)="submitBet()">
+        @if (isRaiseSized) {
+          {{ hasOpenBet ? 'Raise To' : 'Bet' }} {{ fmt(betAmount) }}
+          @if (fmtSub(betAmount); as other) {
+            <span class="action-btn__sub">({{ other }})</span>
+          }
         } @else {
-          Bet {{ formatCents(betAmount) }}
+          Raise
         }
       </button>
     </div>

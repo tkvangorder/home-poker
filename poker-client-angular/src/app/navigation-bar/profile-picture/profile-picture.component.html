@@ -1,0 +1,38 @@
+<app-modal [options]="modalOptions">
+  <div class="content flex flex-col items-center gap-4">
+    @if (picture$ | async; as picture) {
+      <div class="avatar">
+        <div class="w-28 rounded-full ring-2 ring-primary">
+          <img alt="Your profile picture" [src]="picture" />
+        </div>
+      </div>
+    } @else {
+      <div class="avatar placeholder">
+        <div class="w-28 rounded-full bg-neutral text-neutral-content ring-2 ring-base-300">
+          <span class="text-4xl">{{ initial }}</span>
+        </div>
+      </div>
+    }
+
+    <p class="text-sm text-base-content/70 text-center">
+      Other players see this on your seat at the table. Without a picture they see your initial.
+    </p>
+
+    <div class="flex items-center gap-2">
+      <label class="btn btn-primary btn-sm" [class.btn-disabled]="busy">
+        {{ (picture$ | async) ? 'Change picture' : 'Choose picture' }}
+        <input #file type="file" accept="image/*" class="hidden" [disabled]="busy" (change)="onFileChosen(file)" />
+      </label>
+      @if (picture$ | async) {
+        <button type="button" class="btn btn-ghost btn-sm" [disabled]="busy" (click)="remove()">Remove</button>
+      }
+    </div>
+
+    @if (busy) {
+      <span class="loading loading-dots loading-sm" aria-label="Saving"></span>
+    }
+    @if (error) {
+      <p class="text-sm text-error text-center" role="alert">{{ error }}</p>
+    }
+  </div>
+</app-modal>
