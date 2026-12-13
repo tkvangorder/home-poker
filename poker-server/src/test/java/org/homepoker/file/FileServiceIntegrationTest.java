@@ -1,6 +1,7 @@
 package org.homepoker.file;
 
 import org.homepoker.lib.exception.SecurityException;
+import org.homepoker.lib.exception.ValidationException;
 import org.homepoker.model.file.UploadedFile;
 import org.homepoker.test.BaseIntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +34,19 @@ class FileServiceIntegrationTest extends BaseIntegrationTest {
     UploadedFile file = fileService.getFile(fileId);
     assertThat(file.userUploadedBy()).isEqualTo("alice");
     assertThat(file.data()).isEqualTo(DATA);
+  }
+
+  @Test
+  void aUserCanOnlyUploadSoManyFiles() {
+    // setUp() has already saved one for alice.
+    for (int i = 1; i < FileService.MAX_FILES_PER_USER; i++) {
+      fileService.uploadFile(new UploadedFile(null, "image/png", DATA, "alice"), "alice");
+    }
+    assertThatThrownBy(() -> fileService.uploadFile(new UploadedFile(null, "image/png", DATA, "alice"), "alice"))
+        .isInstanceOf(ValidationException.class);
+
+    fileService.uploadFile(new UploadedFile(null, "image/png", DATA, "bob"), "bob");
+    assertThat(fileRepository.countByUserUploadedBy("alice")).isEqualTo(FileService.MAX_FILES_PER_USER);
   }
 
   @Test

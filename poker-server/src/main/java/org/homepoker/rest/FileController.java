@@ -35,7 +35,7 @@ public class FileController {
   @Operation(summary = "Upload a file", description = "Upload a file (max 2MB). Returns the file ID that can be used to download it later.")
   @ApiResponses({
       @ApiResponse(responseCode = "200", description = "File uploaded successfully, returns the file ID"),
-      @ApiResponse(responseCode = "400", description = "File is too large or could not be read"),
+      @ApiResponse(responseCode = "400", description = "File is too large or could not be read, or the user has too many files"),
       @ApiResponse(responseCode = "401", description = "Not authenticated")
   })
   public String uploadFile(@RequestParam("file") MultipartFile file) {
@@ -44,7 +44,8 @@ public class FileController {
     }
     User user = SecurityUtilities.getCurrentUser();
     try {
-      UploadedFile newFile = fileService.saveFile(new UploadedFile(null, file.getContentType(), file.getBytes(), user.id()));
+      UploadedFile newFile = fileService.uploadFile(
+          new UploadedFile(null, file.getContentType(), file.getBytes(), user.id()), user.id());
       return newFile.id();
     } catch (IOException exception) {
       throw new ValidationException("An error occurred while reading the file.");

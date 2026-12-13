@@ -6,4 +6,6 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface UploadedFileRepository extends MongoRepository<UploadedFile, String> {
+
+  long countByUserUploadedBy(String userId);
 }

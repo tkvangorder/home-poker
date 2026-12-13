@@ -23,6 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -35,6 +36,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PokerEventSerializationTest {
 
   private final ObjectMapper objectMapper = JsonMapper.builder().build();
+
+  @Test
+  void systemErrorNeverSendsTheException() {
+    SystemError error = SystemError.builder()
+        .timestamp(Instant.parse("2026-04-25T12:00:00Z"))
+        .gameId("g1")
+        .userId("alice")
+        .exception(new IllegalStateException("secret detail"))
+        .build();
+
+    assertThat(objectMapper.readValue(objectMapper.writeValueAsString(error), Map.class).keySet())
+        .isEqualTo(Set.of("timestamp", "gameId", "userId", "tableId", "eventType", "message", "valid"));
+    assertThat(objectMapper.writeValueAsString(error)).doesNotContain("secret detail", "stackTrace");
+  }
 
   @Test
   void profilePicturesRoundTrips() {

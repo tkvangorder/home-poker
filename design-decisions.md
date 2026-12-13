@@ -68,7 +68,8 @@ A forensic, god-view recording of every event, for admins to review hands.
   - An unknown hand returns an empty list.
 - **Players are warned.** Replaying a hand from a game that isn't COMPLETED submits `AdminViewingReplayCommand`. The `GameManager` re-checks the admin role and broadcasts `AdminViewingReplay` to everyone. This extends the admin-visibility invariant in `CLAUDE.md`.
 - **Known limitations:**
-  - Recordings contain all hole cards, are kept indefinitely, and outlive deleted games. There is no TTL or retention policy.
+  - Recordings contain all hole cards and outlive deleted games.
+  - They are deleted after `poker.recording.retention` (90 days) by a MongoDB TTL index, and that hand can then no longer be replayed.
   - After a restart, `seedHandTracker()` recovers hand numbers from the last 7 days of recordings.
   - Tests disable recording by passing a `null` `EventRecorderService` to `CashGameManager`.
 - **Non-goals:** command replay (it would need a seedable production deck), state reconstruction, per-player-perspective replay, and an admin UI.
@@ -140,6 +141,23 @@ A forensic, god-view recording of every event, for admins to review hands.
 - **Contact details stay private.** Other players see a user's ID, name and alias. Email, phone and roles are dropped by a Jackson annotation on `Player.user` and `CashGameDetails.owner` rather than by each caller, so every snapshot and response that carries a player is covered, including future ones.
   - MongoDB mapping does not use Jackson, so stored games are unaffected. Event recordings do, so they leave contact details out too.
 - **User search is admin only**, because its results include contact details.
+
+### Limits on abuse
+
+The aim is that a flood costs the sender, not the server: excess work is refused before it is done.
+
+- **`RateLimiter`** is a small in-memory allowance per key (a burst, then one permit per interval). The number of keys is bounded; past that, new keys share one allowance. Being in memory is fine because a game already lives on one server.
+- **Logins** are limited per address (20, then one every 3 s) and, for failures only, per account (10, then one every 30 s). **Registrations** are limited per address (10, then one every 6 min). The check comes before the password hash, which is expensive by design.
+  - Accepted trade-off: someone who keeps failing to log in as a player can keep that player from signing in while they do it. Players already signed in are unaffected.
+  - An IPv6 address counts as its /64 network.
+- **The visitor's address** comes from `CF-Connecting-IP` through Tomcat's `RemoteIpValve`, which only believes it from a private address. `X-Forwarded-Proto` is handled the same way, and is what lets the WebSocket origin check recognise the public `https` site.
+- **WebSockets:** per-user limits on messages and open sockets, and a limit on message length (values in `command-event-spec.md`).
+  - One socket too many closes the oldest rather than refusing the new one, because a phone that changes network leaves dead sockets behind.
+  - Closes are clean on purpose: the client reconnects after an error but not after a clean close.
+- **Storage:** 10 open games per user (admins have no limit), 20 uploaded files per user, and expiring recordings. A profile picture does not count, as each user has only one.
+- **Error responses** and the `SystemError` event say nothing about the cause of an unexpected exception; it is logged instead. Malformed requests get a 4xx and are not logged as errors, so bots cannot fill the log with stack traces.
+- **API docs are off** except under the `local` profile.
+- **The JWT key is fixed only if one is configured.** Without one the server makes its own at each start, which signs everyone out, and logs a warning. The key is read once at startup; changing it needs a restart, which also drops open sockets (a token is checked only when a socket connects).
 
 ### Deterministic decks and pot-distribution tests
 

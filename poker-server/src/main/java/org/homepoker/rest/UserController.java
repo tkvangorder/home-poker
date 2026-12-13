@@ -59,7 +59,7 @@ public class UserController {
   }
 
   @PostMapping("/{userId}/password")
-  @Operation(summary = "Change user password", description = "Change a user's password. Requires the existing password or a time-sensitive email code. Admins can change any user's password.")
+  @Operation(summary = "Change user password", description = "Change a user's password. The request body must give the existing password as the user challenge. Only the user themselves or an admin can do this; the path decides whose password is changed and any login ID in the body is ignored.")
   @ApiResponses({
       @ApiResponse(responseCode = "200", description = "Password changed successfully"),
       @ApiResponse(responseCode = "400", description = "Invalid password change request"),
@@ -67,12 +67,15 @@ public class UserController {
       @ApiResponse(responseCode = "403", description = "Not authorized to change this user's password")
   })
   void updateUserPassword(
-      @AuthenticationPrincipal PokerUserDetails user,
-      UserPasswordChangeRequest passwordRequest) {
-    if (!SecurityUtilities.userIsAdmin(user) && !user.getUsername().equals(passwordRequest.loginId())) {
+      @Parameter(description = "ID of the user whose password is changed") @PathVariable String userId,
+      @RequestBody UserPasswordChangeRequest passwordRequest,
+      @AuthenticationPrincipal PokerUserDetails user) {
+
+    if (!SecurityUtilities.userIsAdmin(user) && !user.getUsername().equals(userId)) {
       throw new SecurityException("Access Denied");
     }
-    userManager.updateUserPassword(passwordRequest);
+    userManager.updateUserPassword(new UserPasswordChangeRequest(
+        userId, passwordRequest.userChallenge(), passwordRequest.newPassword()));
   }
 
 }

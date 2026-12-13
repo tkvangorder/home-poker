@@ -36,6 +36,10 @@ import static org.springframework.data.mongodb.core.query.Query.query;
 @Service
 @Slf4j
 public class CashGameService {
+
+  /** How many games that have not completed a user may own. Admins have no limit. */
+  static final int MAX_OPEN_GAMES_PER_USER = 10;
+
   private final CashGameRepository gameRepository;
   private final UserManager userManager;
   private final SecurityUtilities securityUtilities;
@@ -209,6 +213,11 @@ public class CashGameService {
    * @throws ValidationException If a validation error occurs
    */
   public CashGameDetails createGame(CashGameDetails gameDetails) {
+    User owner = gameDetails.owner();
+    if (!SecurityUtilities.userIsAdmin(owner)
+        && gameRepository.countByOwner_IdAndStatusNot(owner.id(), GameStatus.COMPLETED) >= MAX_OPEN_GAMES_PER_USER) {
+      throw new ValidationException("You cannot have more than " + MAX_OPEN_GAMES_PER_USER + " open games.");
+    }
     return CashGameService.gameToGameDetails(
         gameRepository.save(applyDetailsToGame(CashGame.builder().build(), gameDetails))
     );

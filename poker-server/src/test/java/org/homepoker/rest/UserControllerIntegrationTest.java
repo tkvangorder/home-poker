@@ -2,7 +2,9 @@ package org.homepoker.rest;
 
 import org.homepoker.model.user.User;
 import org.homepoker.model.user.UserInformationUpdate;
+import org.homepoker.model.user.UserPasswordChangeRequest;
 import org.homepoker.security.JwtTokenService;
+import org.homepoker.security.SecurityUtilities;
 import org.homepoker.test.BaseIntegrationTest;
 import org.homepoker.test.TestDataHelper;
 import org.homepoker.user.UserRepository;
@@ -17,6 +19,7 @@ class UserControllerIntegrationTest extends BaseIntegrationTest {
 
   @Autowired JwtTokenService jwtTokenService;
   @Autowired UserRepository userRepository;
+  @Autowired SecurityUtilities securityUtilities;
 
   private RestTestClient client;
   private String aliceToken;
@@ -69,10 +72,28 @@ class UserControllerIntegrationTest extends BaseIntegrationTest {
 
   @Test
   void aUserCannotChangeSomeoneElsesPassword() {
-    client.post().uri("/users/uc-bob/password?loginId=uc-bob&userChallenge=password&newPassword=stolen")
+    changePassword("uc-bob", aliceToken, "uc-alice").expectStatus().isForbidden();
+    changePassword("uc-bob", aliceToken, "uc-bob").expectStatus().isForbidden();
+
+    assertThat(passwordMatches("uc-bob", "password")).isTrue();
+  }
+
+  @Test
+  void aUserCanChangeTheirOwnPasswordWithTheDetailsInTheBody() {
+    changePassword("uc-alice", aliceToken, "uc-bob").expectStatus().isOk();
+
+    assertThat(passwordMatches("uc-alice", "new-password")).isTrue();
+    assertThat(passwordMatches("uc-bob", "password")).isTrue();
+  }
+
+  @Test
+  void passwordsAreNotReadFromTheUrl() {
+    client.post().uri("/users/uc-alice/password?userChallenge=password&newPassword=new-password")
         .headers(h -> h.setBearerAuth(aliceToken))
         .exchange()
-        .expectStatus().isForbidden();
+        .expectStatus().is4xxClientError();
+
+    assertThat(passwordMatches("uc-alice", "password")).isTrue();
   }
 
   @Test
@@ -94,6 +115,18 @@ class UserControllerIntegrationTest extends BaseIntegrationTest {
         .headers(h -> h.setBearerAuth(token))
         .body(changes(bodyLoginId))
         .exchange();
+  }
+
+  private RestTestClient.ResponseSpec changePassword(String pathUserId, String token, String bodyLoginId) {
+    return client.post().uri("/users/{userId}/password", pathUserId)
+        .headers(h -> h.setBearerAuth(token))
+        .body(new UserPasswordChangeRequest(bodyLoginId, "password", "new-password"))
+        .exchange();
+  }
+
+  private boolean passwordMatches(String userId, String password) {
+    return securityUtilities.getPasswordEncoder()
+        .matches(password, userRepository.findById(userId).orElseThrow().password());
   }
 
   private static UserInformationUpdate changes(String loginId) {

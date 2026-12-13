@@ -7,6 +7,7 @@ import org.homepoker.model.MessageSeverity;
 import org.homepoker.model.command.GameCommand;
 import org.homepoker.model.event.user.UserMessage;
 import org.homepoker.security.PokerUserDetails;
+import org.homepoker.security.RateLimiter;
 import org.homepoker.model.user.User;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -16,6 +17,8 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
 
 /**
@@ -24,6 +27,10 @@ import java.time.Instant;
  * On connection, a {@link WebSocketGameListener} is created and registered with the game manager
  * so the client receives real-time game events. Incoming text messages are deserialized as
  * {@link GameCommand}s, have the authenticated user injected, and are submitted to the game loop.
+ * <p>
+ * Each user may only hold so many sockets and send so many messages. These limits are far above
+ * what the client does, so going over one closes a socket. They close it cleanly on purpose: the
+ * client reconnects after an error but not after a clean close.
  */
 @Slf4j
 public class PokerWebSocketHandler extends TextWebSocketHandler {
@@ -35,6 +42,19 @@ public class PokerWebSocketHandler extends TextWebSocketHandler {
   private static final int SEND_TIMEOUT_MS = 5_000;
   /** Buffer size limit in bytes */
   private static final int BUFFER_SIZE_LIMIT = 64 * 1024;
+
+  /** Longest message a client may send. The longest real command is a chat message of 500 characters. */
+  static final int MAX_MESSAGE_SIZE = 8 * 1024;
+  /** Open sockets per user, across all games; one more closes the oldest. */
+  static final int MAX_CONNECTIONS_PER_USER = 5;
+  /** Messages a user may send at once, over all their sockets. After that, ten a second. */
+  static final int MESSAGE_BURST = 40;
+
+  private static final CloseStatus TOO_MANY_MESSAGES = CloseStatus.POLICY_VIOLATION.withReason("Too many messages");
+  private static final CloseStatus TOO_MANY_CONNECTIONS = CloseStatus.POLICY_VIOLATION.withReason("Too many connections");
+
+  private final RateLimiter messageLimiter = new RateLimiter(MESSAGE_BURST, Duration.ofMillis(100));
+  private final UserConnections connections = new UserConnections(MAX_CONNECTIONS_PER_USER);
 
   private final CashGameService cashGameService;
   private final ObjectMapper objectMapper;
@@ -57,6 +77,14 @@ public class PokerWebSocketHandler extends TextWebSocketHandler {
 
     User user = userDetails.toUser();
 
+    // Connecting counts as a message, so reconnecting does not get around the limit.
+    if (!messageLimiter.tryAcquire(user.id())) {
+      log.warn("User [{}] is over the message limit, refusing session [{}]", user.id(), session.getId());
+      session.close(TOO_MANY_MESSAGES);
+      return;
+    }
+    session.setTextMessageSizeLimit(MAX_MESSAGE_SIZE);
+
     // Look up the game manager
     GameManager<?> gameManager;
     try {
@@ -78,6 +106,12 @@ public class PokerWebSocketHandler extends TextWebSocketHandler {
     session.getAttributes().put(ATTR_LISTENER, listener);
     session.getAttributes().put(ATTR_GAME_MANAGER, gameManager);
 
+    for (WebSocketSession displaced : connections.add(user.id(), session)) {
+      log.info("User [{}] has too many sockets, closing the oldest [{}]", user.id(), displaced.getId());
+      // Closing a dead socket can block until it times out.
+      Thread.startVirtualThread(() -> closeQuietly(displaced, TOO_MANY_CONNECTIONS));
+    }
+
     log.info("WebSocket connected: user [{}], game [{}], session [{}]", user.id(), gameId, session.getId());
   }
 
@@ -92,6 +126,12 @@ public class PokerWebSocketHandler extends TextWebSocketHandler {
     }
 
     User user = userDetails.toUser();
+
+    if (!messageLimiter.tryAcquire(user.id())) {
+      log.warn("User [{}] is over the message limit, closing session [{}]", user.id(), session.getId());
+      closeQuietly(session, TOO_MANY_MESSAGES);
+      return;
+    }
 
     try {
       // Deserialize into a tree, inject the authenticated user, then convert to the concrete command type.
@@ -109,7 +149,7 @@ public class PokerWebSocketHandler extends TextWebSocketHandler {
 
     } catch (Exception e) {
       log.warn("Error processing WebSocket message from user [{}]: {}", user.id(), e.getMessage());
-      sendError(session, user, "Invalid command: " + e.getMessage());
+      sendError(session, user, "The command could not be read.");
     }
   }
 
@@ -119,6 +159,7 @@ public class PokerWebSocketHandler extends TextWebSocketHandler {
     GameManager<?> gameManager = (GameManager<?>) session.getAttributes().get(ATTR_GAME_MANAGER);
 
     if (listener != null && gameManager != null) {
+      connections.remove(listener.user().id(), session);
       gameManager.removeGameListener(listener);
       log.info("WebSocket disconnected: user [{}], session [{}], status [{}]",
           listener.user().id(), session.getId(), status);
@@ -129,6 +170,14 @@ public class PokerWebSocketHandler extends TextWebSocketHandler {
   public void handleTransportError(WebSocketSession session, Throwable exception) throws Exception {
     log.error("WebSocket transport error for session [{}]: {}", session.getId(), exception.getMessage());
     session.close(CloseStatus.SERVER_ERROR);
+  }
+
+  private static void closeQuietly(WebSocketSession session, CloseStatus status) {
+    try {
+      session.close(status);
+    } catch (IOException e) {
+      log.debug("Error closing WebSocket session [{}]", session.getId(), e);
+    }
   }
 
   private void sendError(WebSocketSession session, User user, String message) {

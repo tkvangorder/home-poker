@@ -3,6 +3,7 @@ package org.homepoker.game.cash;
 import org.homepoker.lib.util.DateTimeUtils;
 import org.homepoker.model.game.Table;
 import org.homepoker.lib.exception.ResourceNotFound;
+import org.homepoker.lib.exception.ValidationException;
 import org.homepoker.model.command.EndGame;
 import org.homepoker.model.game.GameCriteria;
 import org.homepoker.model.game.GameStatus;
@@ -174,6 +175,34 @@ public class CashGameServiceTest extends BaseIntegrationTest {
 
     } finally {
       // Clean up afterward.
+      cashGameService.getGameManagerMap().clear();
+      cashGameRepository.deleteAll();
+    }
+  }
+
+  @Test
+  public void aUserCanOnlyHaveSoManyOpenGames() {
+    User user = createUser(TestDataHelper.fred());
+    User admin = createUser(TestDataHelper.adminUser());
+    Instant start = Instant.now().plus(1, DAYS);
+
+    try {
+      String firstGameId = null;
+      for (int i = 0; i < CashGameService.MAX_OPEN_GAMES_PER_USER; i++) {
+        firstGameId = cashGameService.createGame(
+            TestDataHelper.cashGameDetails("Game " + i, user).withStartTime(start)).id();
+        cashGameService.createGame(TestDataHelper.cashGameDetails("Admin game " + i, admin).withStartTime(start));
+      }
+      CashGameDetails oneMore = TestDataHelper.cashGameDetails("One more", user).withStartTime(start);
+      assertThatThrownBy(() -> cashGameService.createGame(oneMore)).isInstanceOf(ValidationException.class);
+
+      // Admins have no limit.
+      cashGameService.createGame(TestDataHelper.cashGameDetails("One more", admin).withStartTime(start));
+
+      // A completed game no longer counts.
+      cashGameRepository.save(cashGameRepository.findById(firstGameId).orElseThrow().status(GameStatus.COMPLETED));
+      cashGameService.createGame(oneMore);
+    } finally {
       cashGameService.getGameManagerMap().clear();
       cashGameRepository.deleteAll();
     }
