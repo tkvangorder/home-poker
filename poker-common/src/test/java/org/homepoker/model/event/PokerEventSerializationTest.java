@@ -1,5 +1,6 @@
 package org.homepoker.model.event;
 
+import org.homepoker.model.event.game.ChatMessage;
 import org.homepoker.model.event.game.PlayerDisconnected;
 import org.homepoker.model.event.game.PlayerReconnected;
 import org.homepoker.model.event.game.PlayerUnseated;
@@ -42,6 +43,22 @@ class PokerEventSerializationTest {
     String json = objectMapper.writeValueAsString(original);
     ProfilePictures parsed = objectMapper.readValue(json, ProfilePictures.class);
     assertThat(parsed).isEqualTo(original);
+  }
+
+  @Test
+  void chatMessageRoundTripsWithSequenceNumber() {
+    ChatMessage original = new ChatMessage(
+        Instant.parse("2026-12-12T12:00:00Z"),
+        11L,
+        "g1",
+        "alice",
+        "nice hand"
+    );
+    String json = objectMapper.writeValueAsString(original);
+    ChatMessage parsed = objectMapper.readValue(json, ChatMessage.class);
+    assertThat(parsed).isEqualTo(original);
+    assertThat(parsed.sequenceNumber()).isEqualTo(11L);
+    assertThat(original.withSequenceNumber(12L).sequenceNumber()).isEqualTo(12L);
   }
 
   @Test

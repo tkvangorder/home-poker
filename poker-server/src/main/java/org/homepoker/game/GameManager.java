@@ -590,6 +590,7 @@ public abstract class GameManager<T extends Game<T>> {
       case GiveUpSeat gameCommand -> giveUpSeat(gameCommand, game, gameContext);
       case GetGameState gameCommand -> getGameState(gameCommand, game, gameContext);
       case GetProfilePictures gameCommand -> getProfilePictures(gameCommand, game, gameContext);
+      case SendChatMessage gameCommand -> sendChatMessage(gameCommand, game, gameContext);
       case PlayerConnectedCommand cmd -> handlePlayerConnected(cmd, gameContext);
       case PlayerDisconnectedCommand cmd -> handlePlayerDisconnected(cmd, gameContext);
       case AdminViewingReplayCommand cmd -> handleAdminViewingReplay(cmd, gameContext);
@@ -951,6 +952,27 @@ public abstract class GameManager<T extends Game<T>> {
         gameCommand.user().id(),
         game.id(),
         Map.copyOf(pictureFileIds)));
+  }
+
+  /**
+   * Broadcast what a player typed to everyone in the game. Only players who have joined
+   * can chat. Allowed in every game status, so players can talk before the first hand
+   * and while the game is paused.
+   */
+  private void sendChatMessage(SendChatMessage gameCommand, T game, GameContext gameContext) {
+    if (!game.players().containsKey(gameCommand.user().id())) {
+      throw new ValidationException("You have not joined this game.");
+    }
+    String message = gameCommand.message() == null ? "" : gameCommand.message().strip();
+    if (message.isEmpty()) {
+      throw new ValidationException("A chat message cannot be empty.");
+    }
+    if (message.length() > SendChatMessage.MAX_MESSAGE_LENGTH) {
+      throw new ValidationException(
+          "A chat message cannot be longer than " + SendChatMessage.MAX_MESSAGE_LENGTH + " characters.");
+    }
+    gameContext.queueEvent(new ChatMessage(
+        Instant.now(), 0, game.id(), gameCommand.user().id(), message));
   }
 
   private void getGameState(GetGameState gameCommand, T game, GameContext gameContext) {

@@ -70,6 +70,14 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
   private gaveUpSeatFor: string | null = null;
   private rebuyWaitSubscription: Subscription | null = null;
 
+  /** Chat messages from other players that arrived while the messages panel was hidden. */
+  unreadChat = 0;
+  /** How many chat messages from other players have arrived, and how many of those were seen. */
+  private chatReceived = 0;
+  private chatSeen = 0;
+  private gameStatus: GameStatus | null = null;
+  private chatSubscription: Subscription | null = null;
+
   get isAdmin(): boolean {
     const user = this.userService.getCurrentUser();
     return user?.roles?.includes('ADMIN') ?? false;
@@ -141,6 +149,14 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
       this.giveUpSeatIfWatching();
     });
 
+    this.chatSubscription = combineLatest([this.messages$, this.gameStatus$]).subscribe(([messages, status]) => {
+      this.gameStatus = status;
+      this.chatReceived = messages.filter(
+        m => m.eventType === 'game-message' && m.kind === 'chat' && m.senderId !== this.currentUserId
+      ).length;
+      this.updateUnreadChat();
+    });
+
     this.seatedCount$ = this.players$.pipe(
       map(players => Array.from(players.values()).filter(p => p.tableId != null).length),
       distinctUntilChanged()
@@ -149,6 +165,7 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.rebuyWaitSubscription?.unsubscribe();
+    this.chatSubscription?.unsubscribe();
     this.soundDirector.stop();
     this.gameStateService.disconnect();
   }
@@ -253,6 +270,23 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
 
   setActiveTab(tab: ActiveTab): void {
     this.activeTab = tab;
+    this.updateUnreadChat();
+  }
+
+  /** Say something to everyone in the game. */
+  sendChat(message: string): void {
+    this.webSocketService.sendCommand({
+      commandId: 'send-chat-message',
+      gameId: this.gameId,
+      message,
+    });
+  }
+
+  /** Before the game starts the messages panel is always on screen; after that it is a tab. */
+  private updateUnreadChat(): void {
+    const messagesOnScreen = this.isPreGame(this.gameStatus) || this.activeTab === 'messages';
+    if (messagesOnScreen) this.chatSeen = this.chatReceived;
+    this.unreadChat = Math.max(0, this.chatReceived - this.chatSeen);
   }
 
   getPlayersArray(players: Map<string, PlayerState> | null): PlayerState[] {

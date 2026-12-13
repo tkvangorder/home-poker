@@ -70,7 +70,7 @@
       <!-- Messages (1/3 width on desktop) -->
       <div class="lg:w-1/3 card-surface flex flex-col">
         @if (messages$ | async; as messages) {
-          <app-messages-panel [messages]="messages" />
+          <app-messages-panel [messages]="messages" [currentUserId]="currentUserId" (sendChat)="sendChat($event)" />
         }
       </div>
     </div>
@@ -88,7 +88,12 @@
           <button role="tab" class="tab" [class.tab-active]="activeTab === 'leaderboard'"
                   (click)="setActiveTab('leaderboard')">Leaderboard</button>
           <button role="tab" class="tab" [class.tab-active]="activeTab === 'messages'"
-                  (click)="setActiveTab('messages')">Messages</button>
+                  (click)="setActiveTab('messages')">
+            Messages
+            @if (unreadChat > 0) {
+              <span class="badge badge-sm badge-primary ml-2" aria-label="unread chat messages">{{ unreadChat }}</span>
+            }
+          </button>
         </div>
 
         <!-- Sidebar content -->
@@ -102,7 +107,7 @@
             }
           } @else {
             @if (messages$ | async; as messages) {
-              <app-messages-panel [messages]="messages" />
+              <app-messages-panel [messages]="messages" [currentUserId]="currentUserId" (sendChat)="sendChat($event)" />
             }
           }
         </div>
@@ -137,6 +142,7 @@
               [players]="getPlayersArray(players$ | async)"
               [gameStatus]="(gameStatus$ | async)"
               [currentUserId]="currentUserId"
+              [messages]="(messages$ | async) ?? []"
               (showCards)="sendShowCards($event, tableState.tableId)"
             />
           } @else {
@@ -159,6 +165,7 @@
               [maxBuyIn]="maxBuyIn"
               (playerAction)="sendPlayerAction($event, tableState.tableId)"
               (addOn)="openAddOn()"
+              (sendChat)="sendChat($event)"
             />
           </div>
         }
@@ -176,6 +183,7 @@
               [players]="getPlayersArray(players$ | async)"
               [gameStatus]="(gameStatus$ | async)"
               [currentUserId]="currentUserId"
+              [messages]="(messages$ | async) ?? []"
               (showCards)="sendShowCards($event, tableState.tableId)"
             />
           } @else {
@@ -198,7 +206,7 @@
         } @else {
           <div class="card-surface h-full flex flex-col">
             @if (messages$ | async; as messages) {
-              <app-messages-panel [messages]="messages" />
+              <app-messages-panel [messages]="messages" [currentUserId]="currentUserId" (sendChat)="sendChat($event)" />
             }
           </div>
         }
@@ -215,6 +223,7 @@
               [maxBuyIn]="maxBuyIn"
               (playerAction)="sendPlayerAction($event, tableState.tableId)"
               (addOn)="openAddOn()"
+              (sendChat)="sendChat($event)"
             />
           </div>
         }
@@ -238,7 +247,12 @@
           <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
           </svg>
-          <span class="btm-nav-label">Messages</span>
+          <span class="btm-nav-label">
+            Messages
+            @if (unreadChat > 0) {
+              <span class="badge badge-xs badge-primary ml-1" aria-label="unread chat messages">{{ unreadChat }}</span>
+            }
+          </span>
         </button>
       </div>
     </div>

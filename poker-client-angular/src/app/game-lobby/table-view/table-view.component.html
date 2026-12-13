@@ -8,6 +8,9 @@
     />
   }
 
+  <!-- What players just said, fading away -->
+  <app-chat-hints [messages]="messages" [currentUserId]="currentUserId" />
+
   <!-- The next deal is on hold for players who are out of chips -->
   @if (rebuyText; as text) {
     <div class="rebuy-wait">

@@ -85,6 +85,17 @@ export interface GetProfilePicturesCommand {
   gameId: string;
 }
 
+/** Says something to everyone in the game; answered with a `chat-message` event to all. */
+export interface SendChatMessageCommand {
+  commandId: 'send-chat-message';
+  gameId: string;
+  /** Trimmed by the server; at most `MAX_CHAT_MESSAGE_LENGTH` characters. */
+  message: string;
+}
+
+/** The longest chat message the server accepts, in characters. */
+export const MAX_CHAT_MESSAGE_LENGTH = 500;
+
 // --- Table-Level Commands ---
 
 export interface PlayerActionCommand {
@@ -136,4 +147,5 @@ export type GameCommand =
   | PostBlindCommand
   | GetGameStateCommand
   | GetProfilePicturesCommand
+  | SendChatMessageCommand
   | GetTableStateCommand;
