@@ -2,13 +2,13 @@ package org.homepoker;
 
 import org.homepoker.model.user.User;
 import org.homepoker.recording.RecordedEvent;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.config.EnableMongoAuditing;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.convert.MappingMongoConverter;
 import org.springframework.data.mongodb.core.index.Index;
 import org.springframework.data.mongodb.core.index.IndexOperations;
 import org.springframework.data.mongodb.core.index.IndexOptions;
@@ -24,10 +24,14 @@ public class MongoConfiguration {
   private final MongoTemplate mongoTemplate;
   private final Duration recordingRetention;
 
-  public MongoConfiguration(MongoTemplate mongoTemplate,
-      @Value("${poker.recording.retention:90d}") Duration recordingRetention) {
+  public MongoConfiguration(MongoTemplate mongoTemplate, PokerProperties properties) {
     this.mongoTemplate = mongoTemplate;
-    this.recordingRetention = recordingRetention;
+    this.recordingRetention = properties.recording().retention();
+
+    // A game's players are stored under their login IDs, and MongoDB field names may not contain a
+    // dot. Without this, one player called "jane.doe" makes their game impossible to save. The
+    // full-width dot is turned back into a plain one on reading.
+    ((MappingMongoConverter) mongoTemplate.getConverter()).setMapKeyDotReplacement("\uFF0E");
   }
 
   @EventListener(ContextRefreshedEvent.class)

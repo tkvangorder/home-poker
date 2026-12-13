@@ -1,10 +1,13 @@
 package org.homepoker.security;
 
 import io.jsonwebtoken.JwtException;
+import org.homepoker.PokerProperties;
 import org.homepoker.test.TestDataHelper;
+import org.homepoker.test.TestUtils;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 
@@ -33,6 +36,7 @@ class JwtTokenServiceTest {
   }
 
   private static JwtTokenService service(@Nullable String key) {
-    return new JwtTokenService(new PokerSecurityProperties(List.of("admin"), "passcode", null, key, null));
+    return new JwtTokenService(TestUtils.pokerProperties("admin").withSecurity(
+        new PokerProperties.Security(List.of("admin"), "passcode", Duration.ofHours(4), key, List.of())));
   }
 }

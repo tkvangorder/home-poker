@@ -1,5 +1,6 @@
 package org.homepoker.security;
 
+import org.homepoker.PokerProperties;
 import org.homepoker.lib.exception.SecurityException;
 import org.homepoker.model.user.RegisterUserRequest;
 import org.homepoker.model.user.User;
@@ -16,15 +17,15 @@ import org.springframework.stereotype.Service;
 public class AuthenticationService {
 
   private final UserManager userManager;
-  private final PokerSecurityProperties securityProperties;
+  private final PokerProperties.Security securityProperties;
   private final AuthenticationManager authenticationManager;
   private final JwtTokenService jwtTokenService;
   private final AuthenticationRateLimiter rateLimiter;
 
-  public AuthenticationService(UserManager userManager, PokerSecurityProperties securityProperties, AuthenticationManager authenticationManager, JwtTokenService jwtTokenService,
+  public AuthenticationService(UserManager userManager, PokerProperties properties, AuthenticationManager authenticationManager, JwtTokenService jwtTokenService,
       AuthenticationRateLimiter rateLimiter) {
     this.userManager = userManager;
-    this.securityProperties = securityProperties;
+    this.securityProperties = properties.security();
     this.authenticationManager = authenticationManager;
     this.jwtTokenService = jwtTokenService;
     this.rateLimiter = rateLimiter;
@@ -53,7 +54,7 @@ public class AuthenticationService {
    */
   public AuthenticationResponse registerUser(RegisterUserRequest userRequest, String clientAddress) {
     rateLimiter.beforeRegistration(clientAddress);
-    if (!securityProperties.getPasscode().equals(userRequest.serverPasscode())) {
+    if (!securityProperties.passcode().equals(userRequest.serverPasscode())) {
       throw new SecurityException("Access Denied");
     }
     User user = userManager.registerUser(User.builder()

@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.homepoker.game.UserGameListener;
 import org.homepoker.model.event.*;
 import org.homepoker.model.user.User;
+import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import tools.jackson.databind.ObjectMapper;
@@ -56,13 +57,20 @@ public class WebSocketGameListener extends UserGameListener {
     try {
       String json = objectMapper.writeValueAsString(event);
       session.sendMessage(new TextMessage(json));
-    } catch (IOException e) {
-      log.error("Failed to send event to WebSocket session [{}], closing session.", session.getId(), e);
-      try {
-        session.close();
-      } catch (IOException ex) {
-        log.debug("Error closing WebSocket session [{}]", session.getId(), ex);
-      }
+    } catch (IOException | RuntimeException e) {
+      // Includes the unchecked exception for a socket that is too slow. Whatever is wrong with this
+      // socket, the game loop must go on to send the event to everyone else.
+      log.warn("Failed to send event to WebSocket session [{}], closing session: {}", session.getId(), e.toString());
+      // Closing a dead socket can block until it times out.
+      Thread.startVirtualThread(this::closeSession);
+    }
+  }
+
+  private void closeSession() {
+    try {
+      session.close(CloseStatus.SESSION_NOT_RELIABLE);
+    } catch (IOException | RuntimeException e) {
+      log.debug("Error closing WebSocket session [{}]", session.getId(), e);
     }
   }
 }

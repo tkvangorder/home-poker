@@ -40,6 +40,9 @@ public class CashGameService {
   /** How many games that have not completed a user may own. Admins have no limit. */
   static final int MAX_OPEN_GAMES_PER_USER = 10;
 
+  /** How long shutdown waits, over all games, for running ticks. Docker kills a container 10 seconds after asking it to stop. */
+  private static final Duration SHUTDOWN_TIMEOUT = Duration.ofSeconds(5);
+
   private final CashGameRepository gameRepository;
   private final UserManager userManager;
   private final SecurityUtilities securityUtilities;
@@ -139,11 +142,39 @@ public class CashGameService {
     }
   }
 
+  /**
+   * Saves every game in memory. An active game is otherwise saved only every few seconds, and a
+   * restart would take back whatever was played since.
+   * <p>
+   * Each game is stopped before it is saved, so although sockets may still be open for a moment,
+   * no player can see anything later than what is saved.
+   * Spring destroys this bean before the repository and the event recorder it depends on.
+   */
   @PreDestroy
   public void shutdown() {
     if (gamesScheduler != null) {
-      gamesScheduler.cancel(true);
+      // Not interrupted: it may be running a tick that is saving a game.
+      gamesScheduler.cancel(false);
     }
+
+    long deadline = System.nanoTime() + SHUTDOWN_TIMEOUT.toNanos();
+    int saved = 0;
+    for (CashGameManager manager : gameManagerMap.values()) {
+      try {
+        if (manager.stopAndSave(Duration.ofNanos(deadline - System.nanoTime()))) {
+          saved++;
+        } else {
+          log.error("Game [{}] was still busy at shutdown and was not saved.", manager.gameId());
+        }
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        log.error("Interrupted while saving games at shutdown.");
+        break;
+      } catch (RuntimeException e) {
+        log.error("Could not save game [{}] at shutdown.", manager.gameId(), e);
+      }
+    }
+    log.info("Saved {} of {} games at shutdown.", saved, gameManagerMap.size());
   }
 
   /**

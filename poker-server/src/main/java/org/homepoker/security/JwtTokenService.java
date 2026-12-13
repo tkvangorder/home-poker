@@ -5,6 +5,7 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 import lombok.extern.slf4j.Slf4j;
+import org.homepoker.PokerProperties;
 import org.homepoker.model.user.User;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -24,13 +25,13 @@ public class JwtTokenService {
   private final SecretKey verificationKey;
   private final Duration expiration;
 
-  public JwtTokenService(PokerSecurityProperties securityProperties) {
-    // If the expiration is not set via properties, default to 4 hours.
-    expiration = securityProperties.getJwtExpiration() == null ? Duration.ofHours(4) : securityProperties.getJwtExpiration();
+  public JwtTokenService(PokerProperties properties) {
+    PokerProperties.Security security = properties.security();
+    expiration = security.jwtExpiration();
     // If the verification key is not set via properties, default to an in-memory, transient key. This will not
     // survive a server restart and any tokens generated with this key will be invalid after a restart.
-    if (StringUtils.hasText(securityProperties.getJwtVerificationKey())) {
-      verificationKey = getKey(securityProperties.getJwtVerificationKey());
+    if (StringUtils.hasText(security.jwtVerificationKey())) {
+      verificationKey = getKey(security.jwtVerificationKey());
     } else {
       log.warn("No JWT key is set, so everyone will be signed out when the server restarts. Set POKER_SECURITY_JWTVERIFICATIONKEY to keep them signed in.");
       verificationKey = Jwts.SIG.HS256.key().build();

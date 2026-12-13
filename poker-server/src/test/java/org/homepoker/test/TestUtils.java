@@ -1,9 +1,10 @@
 package org.homepoker.test;
 
-import org.homepoker.security.PokerSecurityProperties;
+import org.homepoker.PokerProperties;
 import org.homepoker.security.SecurityUtilities;
 
-import java.util.Arrays;
+import java.time.Duration;
+import java.util.List;
 
 public class TestUtils {
 
@@ -11,7 +12,14 @@ public class TestUtils {
     if (adminUsers.length == 0) {
       adminUsers = new String[]{"admin"};
     }
-    return new SecurityUtilities(new PokerSecurityProperties(Arrays.asList(adminUsers), "1234",
-        null, null, null));
+    return new SecurityUtilities(pokerProperties(adminUsers));
+  }
+
+  /** Settings for tests without Spring, with the defaults a server has. */
+  public static PokerProperties pokerProperties(String... adminUsers) {
+    return new PokerProperties(
+        new PokerProperties.Security(List.of(adminUsers), "1234", Duration.ofHours(4), null, List.of()),
+        new PokerProperties.Recording(Duration.ofDays(90), 10_000),
+        new PokerProperties.Websocket(Duration.ofSeconds(25)));
   }
 }

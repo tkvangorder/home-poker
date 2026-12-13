@@ -167,11 +167,25 @@ The aim is that a flood costs the sender, not the server: excess work is refused
 - **The visitor's address** comes from `CF-Connecting-IP` through Tomcat's `RemoteIpValve`, which only believes it from a private address. `X-Forwarded-Proto` is handled the same way, and is what lets the WebSocket origin check recognise the public `https` site.
 - **WebSockets:** per-user limits on messages and open sockets, and a limit on message length (values in `command-event-spec.md`).
   - One socket too many closes the oldest rather than refusing the new one, because a phone that changes network leaves dead sockets behind.
-  - Closes are clean on purpose: the client reconnects after an error but not after a clean close.
+  - These closes use 1008, after which the client does not reconnect.
 - **Storage:** 10 open games per user (admins have no limit), 20 uploaded files per user, and expiring recordings. A profile picture does not count, as each user has only one.
 - **Error responses** and the `SystemError` event say nothing about the cause of an unexpected exception; it is logged instead. Malformed requests get a 4xx and are not logged as errors, so bots cannot fill the log with stack traces.
 - **API docs are off** except under the `local` profile.
 - **The JWT key is fixed only if one is configured.** Without one the server makes its own at each start, which signs everyone out, and logs a warning. The key is read once at startup; changing it needs a restart, which also drops open sockets (a token is checked only when a socket connects).
+
+### Restarts and quiet connections
+
+A deploy restarts the server, and that should cost the players a short wait, not chips or a turn.
+
+- **Every game is saved at shutdown** (`CashGameService.shutdown()`, `GameManager.stopAndSave()`). An active game is otherwise saved only every `saveIntervalSeconds` (5s). The tick lock is taken and never released, so nothing happens after the save. Commands still in the queue are dropped: nobody has seen their effect.
+  - This needs a normal stop (SIGTERM). After a crash or `kill -9` the last periodic save stands.
+  - Shutdown waits at most 5s for running ticks, because Docker kills a container 10s after asking it to stop.
+- **Time spent down is given back.** When a stored game is loaded, the player to act gets a full action timer and busted players a full rebuy window. Otherwise the first tick would time them out before anyone could reconnect.
+- **A pending pause survives.** A pause or end that waits for hands to finish is held only in memory. An active game loaded with no table playing must have had one, so it is paused. A pending end also comes back as a pause, since ending cannot be undone; the admin ends the game again.
+- **The client reconnects after every close except 1008 and 1009**, for about two minutes: as long as the disconnect grace period. It then fetches the game state but does not send `JoinGame` again, so a tab left open does not put back a player who was removed. Commands given while the socket is down are dropped, not sent later, when a fold could land in the next hand.
+- **Heartbeat** (`websocket/Heartbeat`): a ping every 25s. Cloudflare closes a socket that is silent for 100s, which a quiet table easily is, and a client that vanished is noticed only because it stops answering.
+  - Each socket has its own virtual thread, so a dead connection delays no other socket's pings.
+- **A socket that cannot be written to never disturbs the game loop**: `WebSocketGameListener` catches every failure and closes that socket on another thread.
 
 ### Deterministic decks and pot-distribution tests
 

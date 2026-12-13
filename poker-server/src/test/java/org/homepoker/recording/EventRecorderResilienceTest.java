@@ -1,12 +1,15 @@
 package org.homepoker.recording;
 
+import org.homepoker.PokerProperties;
 import org.homepoker.game.cash.CashGameRepository;
 import org.homepoker.game.cash.CashGameService;
 import org.homepoker.model.event.PokerEvent;
+import org.homepoker.test.TestUtils;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -27,6 +30,11 @@ class EventRecorderResilienceTest {
 
   private final ObjectMapper objectMapper = JsonMapper.builder().build();
 
+  private static PokerProperties withQueueCapacity(int capacity) {
+    return TestUtils.pokerProperties("admin")
+        .withRecording(new PokerProperties.Recording(Duration.ofDays(90), capacity));
+  }
+
   @Test
   void offerReturnsFalseOnOverflowAndIncrementsCounter() {
     EventRecorderRepository repo = mock(EventRecorderRepository.class);
@@ -35,7 +43,7 @@ class EventRecorderResilienceTest {
     CashGameService gameService = mock(CashGameService.class);
 
     // Capacity 2, no worker started — the queue will fill up.
-    EventRecorderService service = new EventRecorderService(repo, gameRepo, gameService, objectMapper, 2);
+    EventRecorderService service = new EventRecorderService(repo, gameRepo, gameService, objectMapper, withQueueCapacity(2));
     // NOTE: do not call start(); we want offers to accumulate.
 
     assertThat(service.offer(pendingFor("e1"))).isTrue();
@@ -62,7 +70,7 @@ class EventRecorderResilienceTest {
     when(gameRepo.findAll()).thenReturn(Collections.emptyList());
     CashGameService gameService = mock(CashGameService.class);
 
-    EventRecorderService service = new EventRecorderService(repo, gameRepo, gameService, objectMapper, 100);
+    EventRecorderService service = new EventRecorderService(repo, gameRepo, gameService, objectMapper, withQueueCapacity(100));
     service.start();
     try {
       service.offer(pendingFor("e1"));

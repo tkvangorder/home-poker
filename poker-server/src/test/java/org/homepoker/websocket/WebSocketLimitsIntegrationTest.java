@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -107,6 +108,15 @@ class WebSocketLimitsIntegrationTest extends BaseIntegrationTest {
     assertThat(connections.getFirst().closed.get(5, TimeUnit.SECONDS).getCode())
         .isEqualTo(CloseStatus.POLICY_VIOLATION.getCode());
     assertThat(connections.subList(1, connections.size())).allMatch(connection -> connection.session.isOpen());
+  }
+
+  /** The client library answers pings by itself, as a browser does. The test heartbeat is 100 ms. */
+  @Test
+  void aQuietSocketThatAnswersPingsStaysOpen() throws Exception {
+    Connection connection = connect("http://localhost:" + serverPort);
+
+    assertThatThrownBy(() -> connection.closed.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+    assertThat(connection.session.isOpen()).isTrue();
   }
 
   private static void sendUntilClosed(Connection connection, int max) {

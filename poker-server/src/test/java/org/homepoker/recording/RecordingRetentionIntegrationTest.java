@@ -1,7 +1,9 @@
 package org.homepoker.recording;
 
 import org.homepoker.MongoConfiguration;
+import org.homepoker.PokerProperties;
 import org.homepoker.test.BaseIntegrationTest;
+import org.homepoker.test.TestUtils;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -20,11 +22,16 @@ class RecordingRetentionIntegrationTest extends BaseIntegrationTest {
     assertThat(retention()).isEqualTo(Duration.ofDays(90));
 
     try {
-      new MongoConfiguration(mongoTemplate, Duration.ofDays(7)).setupIndexes();
+      setUpIndexesWithRetention(Duration.ofDays(7));
       assertThat(retention()).isEqualTo(Duration.ofDays(7));
     } finally {
-      new MongoConfiguration(mongoTemplate, Duration.ofDays(90)).setupIndexes();
+      setUpIndexesWithRetention(Duration.ofDays(90));
     }
+  }
+
+  private void setUpIndexesWithRetention(Duration retention) {
+    new MongoConfiguration(mongoTemplate, TestUtils.pokerProperties("admin")
+        .withRecording(new PokerProperties.Recording(retention, 10_000))).setupIndexes();
   }
 
   private Duration retention() {
