@@ -4,6 +4,8 @@ import org.homepoker.game.GameContext;
 import org.homepoker.game.GameSettings;
 import org.homepoker.lib.exception.ValidationException;
 import org.homepoker.model.command.*;
+import org.homepoker.model.event.game.PlayerAwayChanged;
+import org.homepoker.model.event.game.PlayerLeft;
 import org.homepoker.model.event.game.PlayerUnseated;
 import org.homepoker.model.event.table.*;
 import org.homepoker.model.game.*;
@@ -119,7 +121,7 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
   protected void applySubcommand(GameCommand command, Game<T> game, GameContext gameContext) {
     switch (command) {
       case PlayerActionCommand pac -> applyPlayerAction(pac, game, gameContext);
-      case PlayerIntent pi -> applyPlayerIntent(pi);
+      case PlayerIntent pi -> applyPlayerIntent(pi, game, gameContext);
       case ShowCards sc -> applyShowCards(sc, game, gameContext);
       case PostBlind pb -> applyPostBlind(pb);
       default -> throw new ValidationException("Unknown table command: " + command.commandId());
@@ -230,6 +232,9 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
     int smallBlind = game.smallBlind();
     int bigBlind = game.bigBlind();
 
+    // Anyone who left while no hand was running gives up their seat before the deal
+    removeDepartedPlayers(game, gameContext);
+
     // Activate JOINED_WAITING players for this hand
     activateWaitingPlayers();
 
@@ -294,7 +299,7 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
     table.lastRaiserPosition(bbPosition);
 
     // Set action deadline
-    table.actionDeadline(Instant.now().plusSeconds(gameSettings().actionTimeSeconds()));
+    startActionClock();
 
     // Increment hand number
     table.handNumber(table.handNumber() + 1);
@@ -332,11 +337,15 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
 
     // Emit action-on event for UTG
     emitActionOnPlayer(game, gameContext);
+    actForAbsentPlayerOnAction(game, gameContext);
 
     gameContext.forceUpdate(true);
   }
 
   private void transitionFromBetting(Game<T> game, GameContext gameContext, HandPhase nextPhase) {
+    // A player who left, or went absent, while the action was on them is acted for now
+    actForAbsentPlayerOnAction(game, gameContext);
+
     // Check player timeout
     if (table.actionDeadline() != null && table.actionDeadline().isBefore(Instant.now())) {
       Integer actionPos = table.actionPosition();
@@ -356,6 +365,7 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
               actionSeat.player() != null ? actionSeat.player().userId() : "unknown",
               defaultAction
           ));
+          recordTimeout(actionSeat.player(), game, gameContext);
 
           executePlayerAction(actionPos, actionSeat, defaultAction, game, gameContext);
         }
@@ -431,7 +441,7 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
 
     table.actionPosition(firstActor);
     table.lastRaiserPosition(firstActor); // Post-flop: first actor determines round completion
-    table.actionDeadline(Instant.now().plusSeconds(gameSettings().actionTimeSeconds()));
+    startActionClock();
 
     setHandPhase(nextBettingPhase, game, gameContext);
     table.phaseStartedAt(Instant.now());
@@ -535,7 +545,8 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
     ));
 
     // Remove departed players (status == OUT) and handle busted players
-    handlePostHandPlayerStatus(game);
+    removeDepartedPlayers(game, gameContext);
+    handleBustedPlayers();
 
     // Clear hand state
     clearHandState();
@@ -597,10 +608,11 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
 
     // Validate and execute the action
     validateAction(command.action(), seat, game);
+    markPlayerBack(seat.player(), game, gameContext);
     executePlayerAction(seatPosition, seat, command.action(), game, gameContext);
   }
 
-  private void applyPlayerIntent(PlayerIntent command) {
+  private void applyPlayerIntent(PlayerIntent command, Game<T> game, GameContext gameContext) {
     if (!isBettingPhase(table.handPhase())) {
       throw new ValidationException("Intents are only valid during a betting phase.");
     }
@@ -616,6 +628,7 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
     }
 
     seat.pendingIntent(command.action());
+    markPlayerBack(seat.player(), game, gameContext);
   }
 
   private void applyShowCards(ShowCards command, Game<T> game, GameContext gameContext) {
@@ -907,13 +920,86 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
 
     // If we've come back to the last raiser and they've already acted, round is complete
     table.actionPosition(nextPos);
-    table.actionDeadline(Instant.now().plusSeconds(gameSettings().actionTimeSeconds()));
+    startActionClock();
 
     // Emit action-on event for the next player
     emitActionOnPlayer(game, gameContext);
   }
 
+  /**
+   * Starts the action timer for the seat the action is on. A player marked away gets the
+   * shorter {@code awayActionTimeSeconds}, so the table is not kept waiting for them.
+   */
+  private void startActionClock() {
+    Integer actionPos = table.actionPosition();
+    Player player = actionPos == null ? null : table.seatAt(actionPos).player();
+    boolean away = player != null && player.status() == PlayerStatus.AWAY;
+    int seconds = away ? gameSettings().awayActionTimeSeconds() : gameSettings().actionTimeSeconds();
+    table.actionDeadline(Instant.now().plusSeconds(seconds));
+  }
+
+  /**
+   * A player nobody should wait for: they have left the game (or were removed after a
+   * disconnect), or they have timed out {@code awayTimeoutLimit} times in a row while away.
+   */
+  private boolean isAbsent(@Nullable Player player) {
+    if (player == null) return false;
+    return player.status() == PlayerStatus.OUT
+        || (player.status() == PlayerStatus.AWAY && player.awayTimeouts() >= gameSettings().awayTimeoutLimit());
+  }
+
+  /**
+   * If the action is on an absent player ({@link #isAbsent}) who still has to act, acts for
+   * them at once, with no timer. A player who has left is folded. A player who is away is
+   * folded when they would have to put chips in to stay, and checked when the check is free.
+   * Acting moves the action on, and this runs again for the next seat. The last live hand is
+   * never folded: that player simply wins the pot.
+   *
+   * @return true if the absent player was acted for
+   */
+  private boolean actForAbsentPlayerOnAction(Game<T> game, GameContext gameContext) {
+    Integer actionPos = table.actionPosition();
+    if (actionPos == null || !isBettingPhase(table.handPhase())) return false;
+
+    Seat seat = table.seatAt(actionPos);
+    if (seat.status() != Seat.Status.ACTIVE || seat.isAllIn() || seat.action() != null) return false;
+    Player player = seat.player();
+    if (player == null || !isAbsent(player) || countNonFoldedPlayers() <= 1) return false;
+
+    boolean checkIsFree = seat.currentBetAmount() >= table.currentBet();
+    PlayerAction action = player.status() == PlayerStatus.AWAY && checkIsFree
+        ? new PlayerAction.Check()
+        : new PlayerAction.Fold();
+    executePlayerAction(actionPos, seat, action, game, gameContext);
+    return true;
+  }
+
+  /**
+   * The action timer ran out on this player. The first time marks them away; each further
+   * timeout while away counts toward {@code awayTimeoutLimit}.
+   */
+  private void recordTimeout(@Nullable Player player, Game<T> game, GameContext gameContext) {
+    if (player == null) return;
+    if (player.status() == PlayerStatus.ACTIVE) {
+      player.status(PlayerStatus.AWAY);
+      player.awayTimeouts(0);
+      gameContext.queueEvent(new PlayerAwayChanged(Instant.now(), 0L, game.id(), player.userId(), true));
+    } else if (player.status() == PlayerStatus.AWAY) {
+      player.awayTimeouts(player.awayTimeouts() + 1);
+    }
+  }
+
+  /** The player did something at the table themselves: if they were marked away, they are back. */
+  private void markPlayerBack(@Nullable Player player, Game<T> game, GameContext gameContext) {
+    if (player == null || player.status() != PlayerStatus.AWAY) return;
+    player.status(PlayerStatus.ACTIVE);
+    player.awayTimeouts(0);
+    gameContext.queueEvent(new PlayerAwayChanged(Instant.now(), 0L, game.id(), player.userId(), false));
+  }
+
   private void tryApplyPendingIntent(Game<T> game, GameContext gameContext) {
+    if (actForAbsentPlayerOnAction(game, gameContext)) return;
+
     Integer actionPos = table.actionPosition();
     if (actionPos == null) return;
 
@@ -1244,21 +1330,29 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
 
   // ========== Hand Complete Helpers ==========
 
-  private void handlePostHandPlayerStatus(Game<T> game) {
-    for (Seat seat : table.seats()) {
-      if (seat.player() == null) continue;
+  /**
+   * Frees the seat of every player who has left the game ({@link PlayerStatus#OUT}) and
+   * tells the clients with {@link PlayerLeft}. Called between hands only: a player who leaves
+   * during a hand keeps the seat, folded, until the hand is complete.
+   */
+  private void removeDepartedPlayers(Game<T> game, GameContext gameContext) {
+    int size = table.seats().size();
+    for (int position = 1; position <= size; position++) {
+      Seat seat = table.seatAt(position);
       Player player = seat.player();
+      if (player == null || player.status() != PlayerStatus.OUT) continue;
+      seat.status(Seat.Status.EMPTY);
+      seat.player(null);
+      player.tableId(null);
+      gameContext.queueEvent(new PlayerLeft(
+          Instant.now(), 0L, game.id(), player.userId(), table.id(), position));
+    }
+  }
 
-      // Remove departed players
-      if (player.status() == PlayerStatus.OUT) {
-        seat.status(Seat.Status.EMPTY);
-        seat.player(null);
-        player.tableId(null);
-        continue;
-      }
-
-      // Handle busted players (no chips)
-      if (player.chipCount() <= 0) {
+  private void handleBustedPlayers() {
+    for (Seat seat : table.seats()) {
+      Player player = seat.player();
+      if (player != null && player.chipCount() <= 0) {
         seat.status(Seat.Status.JOINED_WAITING);
         player.status(PlayerStatus.BUYING_IN);
       }

@@ -1,7 +1,9 @@
 package org.homepoker.model.event;
 
 import org.homepoker.model.event.game.ChatMessage;
+import org.homepoker.model.event.game.PlayerAwayChanged;
 import org.homepoker.model.event.game.PlayerDisconnected;
+import org.homepoker.model.event.game.PlayerLeft;
 import org.homepoker.model.event.game.PlayerReconnected;
 import org.homepoker.model.event.game.PlayerUnseated;
 import org.homepoker.model.event.table.BlindPosted;
@@ -147,6 +149,29 @@ class PokerEventSerializationTest {
     PlayerDisconnected parsed = objectMapper.readValue(json, PlayerDisconnected.class);
     assertThat(parsed).isEqualTo(original);
     assertThat(parsed.sequenceNumber()).isEqualTo(7L);
+  }
+
+  @Test
+  void playerAwayChangedRoundTripsWithSequenceNumber() {
+    PlayerAwayChanged original = new PlayerAwayChanged(
+        Instant.parse("2026-12-12T12:00:00Z"), 9L, "g1", "alice", true);
+    String json = objectMapper.writeValueAsString(original);
+    PlayerAwayChanged parsed = objectMapper.readValue(json, PlayerAwayChanged.class);
+    assertThat(parsed).isEqualTo(original);
+    assertThat(parsed.sequenceNumber()).isEqualTo(9L);
+  }
+
+  @Test
+  void playerLeftRoundTripsWithSequenceNumber() {
+    PlayerLeft original = new PlayerLeft(
+        Instant.parse("2026-12-12T12:00:00Z"), 10L, "g1", "alice", "TABLE-0", 4);
+    String json = objectMapper.writeValueAsString(original);
+    PlayerLeft parsed = objectMapper.readValue(json, PlayerLeft.class);
+    assertThat(parsed).isEqualTo(original);
+    assertThat(parsed.sequenceNumber()).isEqualTo(10L);
+
+    PlayerLeft unseated = new PlayerLeft(Instant.parse("2026-12-12T12:00:00Z"), 11L, "g1", "alice", null, null);
+    assertThat(objectMapper.readValue(objectMapper.writeValueAsString(unseated), PlayerLeft.class)).isEqualTo(unseated);
   }
 
   @Test

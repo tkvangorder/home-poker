@@ -836,6 +836,37 @@ describe('GameStateService', () => {
       expect(table().rebuy).toBeNull();
     });
 
+    it('clears the seat of a player who left the game', () => {
+      ws.events$.next({
+        eventType: 'player-left',
+        timestamp: '2026-12-12T12:00:30Z',
+        gameId: GAME_ID,
+        userId: 'user-2',
+        tableId: TABLE_ID,
+        seatPosition: 2,
+      });
+
+      expect(player('user-2')).toEqual(expect.objectContaining({ tableId: null, seatPosition: null }));
+      expect(table().seatSummaries.has(2)).toBe(false);
+      expect(table().seatSummaries.has(4)).toBe(true);
+    });
+
+    it('marks a player away and back', () => {
+      const awayChanged = (away: boolean) => ({
+        eventType: 'player-away-changed' as const,
+        timestamp: '2026-12-12T12:00:30Z',
+        gameId: GAME_ID,
+        userId: 'user-2',
+        away,
+      });
+
+      ws.events$.next(awayChanged(true));
+      expect(player('user-2')?.away).toBe(true);
+
+      ws.events$.next(awayChanged(false));
+      expect(player('user-2')?.away).toBe(false);
+    });
+
     it('ends the wait when the table moves on', () => {
       ws.events$.next(waitingForRebuys(['user-2']));
 

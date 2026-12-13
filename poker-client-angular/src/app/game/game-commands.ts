@@ -151,6 +151,12 @@ export interface GetTableStateCommand {
   tableId: string;
 }
 
+/** A seated player who was marked away for letting their timer run out says they are back. */
+export interface ImBackCommand {
+  commandId: 'im-back';
+  gameId: string;
+}
+
 export type GameCommand =
   | JoinGameCommand
   | StartGameCommand
@@ -160,6 +166,7 @@ export type GameCommand =
   | BuyInCommand
   | LeaveGameCommand
   | GiveUpSeatCommand
+  | ImBackCommand
   | PlayerActionCommand
   | PlayerIntentCommand
   | ShowCardsCommand

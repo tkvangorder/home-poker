@@ -52,6 +52,8 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
   myTableState$!: Observable<TableState | null>;
   myChipCount$!: Observable<number>;
   mySeatPosition$!: Observable<number | null>;
+  /** True while the local player is marked away (they let their action timer run out). */
+  myAway$!: Observable<boolean>;
 
   /** Whether the local player needs chips before they can play, and why. */
   buyInPrompt$!: Observable<BuyInPrompt>;
@@ -112,6 +114,11 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
     this.myChipCount$ = this.players$.pipe(
       map(players => players.get(this.currentUserId)?.chipCount ?? 0),
       distinctUntilChanged()
+    );
+
+    this.myAway$ = this.players$.pipe(
+      map(players => players.get(this.currentUserId)?.away === true),
+      distinctUntilChanged(),
     );
 
     this.mySeatPosition$ = this.players$.pipe(
@@ -198,6 +205,11 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
     this.sound.toggleMuted();
     // Confirm un-muting with a sound, which also tells the user what to expect.
     if (!this.sound.muted) this.sound.play('call');
+  }
+
+  /** The local player was marked away for letting their timer run out, and is back. */
+  imBack(): void {
+    this.webSocketService.sendCommand({ commandId: 'im-back', gameId: this.gameId });
   }
 
   watchInstead(): void {

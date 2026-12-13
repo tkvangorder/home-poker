@@ -588,6 +588,7 @@ public abstract class GameManager<T extends Game<T>> {
       case BuyIn gameCommand -> buyIn(gameCommand, game, gameContext);
       case LeaveGame gameCommand -> leaveGame(gameCommand, game, gameContext);
       case GiveUpSeat gameCommand -> giveUpSeat(gameCommand, game, gameContext);
+      case ImBack gameCommand -> imBack(gameCommand, game, gameContext);
       case GetGameState gameCommand -> getGameState(gameCommand, game, gameContext);
       case GetProfilePictures gameCommand -> getProfilePictures(gameCommand, game, gameContext);
       case SendChatMessage gameCommand -> sendChatMessage(gameCommand, game, gameContext);
@@ -779,7 +780,13 @@ public abstract class GameManager<T extends Game<T>> {
     player.buyInTotal(currentBuyInTotal + gameCommand.amount());
 
     if (player.status() == PlayerStatus.AWAY || player.status() == PlayerStatus.BUYING_IN) {
+      // A seated player who was marked away for timing out is back.
+      boolean wasSeatedAway = player.status() == PlayerStatus.AWAY && player.tableId() != null;
       player.status(PlayerStatus.ACTIVE);
+      player.awayTimeouts(0);
+      if (wasSeatedAway) {
+        gameContext.queueEvent(new PlayerAwayChanged(Instant.now(), 0L, game.id(), player.userId(), false));
+      }
     }
 
     // If the player is not yet seated at a table, seat them now that they have chips
@@ -809,6 +816,24 @@ public abstract class GameManager<T extends Game<T>> {
     removePlayerFromGame(player, game, gameContext,
         alias + " will leave after the current hand.",
         alias + " has left the game.");
+  }
+
+  /**
+   * A seated player who was marked away (their action timer ran out) is back: they get the
+   * full action timer again. Does nothing for a player who is not away or has no seat.
+   */
+  private void imBack(ImBack gameCommand, T game, GameContext gameContext) {
+    Player player = game.players().get(gameCommand.user().id());
+    if (player == null) {
+      throw new ValidationException("You have not joined this game.");
+    }
+    if (player.status() != PlayerStatus.AWAY || player.tableId() == null) {
+      return;
+    }
+    player.status(PlayerStatus.ACTIVE);
+    player.awayTimeouts(0);
+    gameContext.queueEvent(new PlayerAwayChanged(Instant.now(), 0L, game.id(), player.userId(), false));
+    gameContext.forceUpdate(true);
   }
 
   /**
@@ -848,37 +873,46 @@ public abstract class GameManager<T extends Game<T>> {
   }
 
   /**
-   * Remove a player from the game, vacating their seat if possible. If the player is in
-   * an active hand (seat status {@code ACTIVE} or {@code FOLDED}), the seat is retained
-   * and the player is marked {@code OUT} — the seat is freed when the hand ends. Otherwise
-   * the seat is vacated immediately. In all cases the player's status is set to
-   * {@code OUT} and a {@link GameMessage} is emitted; {@code disconnectedAt} is cleared
-   * so a re-joined player gets a fresh grace window. Used by the explicit
+   * Remove a player from the game, vacating their seat if possible. If a hand is in progress
+   * at their table and they are part of it (seat status {@code ACTIVE} or {@code FOLDED}),
+   * the seat is retained and the player is marked {@code OUT}: the table folds their hand as
+   * soon as the action reaches them (at once, if it is on them now) and frees the seat when
+   * the hand is complete, emitting {@link PlayerLeft} then. Otherwise the seat is vacated
+   * immediately and {@link PlayerLeft} is emitted now. In all cases the player's status is
+   * set to {@code OUT} and a {@link GameMessage} is emitted; {@code disconnectedAt} is
+   * cleared so a re-joined player gets a fresh grace window. Used by the explicit
    * {@code LeaveGame} command and by the disconnect-grace-period sweep.
    *
-   * @param midHandMessage   message text emitted when the player is in an active hand
+   * @param midHandMessage   message text emitted when the player is in a hand in progress
    *                         (e.g., "Alice will leave after the current hand.")
    * @param departureMessage message text emitted on immediate vacate or when the player
    *                         was not seated (e.g., "Alice has left the game.")
    */
   private void removePlayerFromGame(Player player, T game, GameContext gameContext,
                                     String midHandMessage, String departureMessage) {
+    String vacatedTableId = null;
+    Integer vacatedSeatPosition = null;
     if (player.tableId() != null) {
       Table table = game.tables().get(player.tableId());
       if (table != null) {
-        for (Seat seat : table.seats()) {
+        boolean handInProgress = table.handPhase() != HandPhase.WAITING_FOR_PLAYERS
+            && table.handPhase() != HandPhase.PREDEAL;
+        for (int position = 1; position <= table.numberOfSeats(); position++) {
+          Seat seat = table.seatAt(position);
           if (seat.player() != null && seat.player().userId().equals(player.userId())) {
-            if (seat.status() == Seat.Status.ACTIVE || seat.status() == Seat.Status.FOLDED) {
-              // Player is in an active hand (playing or folded), mark them for removal after the hand
+            if (handInProgress && (seat.status() == Seat.Status.ACTIVE || seat.status() == Seat.Status.FOLDED)) {
+              // Player is in the hand being played (live or folded): the table removes them after the hand
               player.status(PlayerStatus.OUT);
               player.disconnectedAt(null);
               gameContext.queueEvent(new GameMessage(Instant.now(), 0L, game.id(), midHandMessage));
               gameContext.forceUpdate(true);
               return;
             }
-            // Not in an active hand, remove from seat immediately
+            // Not in a hand, remove from seat immediately
             seat.status(Seat.Status.EMPTY);
             seat.player(null);
+            vacatedTableId = table.id();
+            vacatedSeatPosition = position;
             break;
           }
         }
@@ -888,6 +922,8 @@ public abstract class GameManager<T extends Game<T>> {
 
     player.status(PlayerStatus.OUT);
     player.disconnectedAt(null);
+    gameContext.queueEvent(new PlayerLeft(
+        Instant.now(), 0L, game.id(), player.userId(), vacatedTableId, vacatedSeatPosition));
     gameContext.queueEvent(new GameMessage(Instant.now(), 0L, game.id(), departureMessage));
     gameContext.forceUpdate(true);
   }

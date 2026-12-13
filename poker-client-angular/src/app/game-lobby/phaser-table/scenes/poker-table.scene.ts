@@ -587,7 +587,7 @@ export class PokerTableScene extends Phaser.Scene {
           ? rawCards.map((c) => ({ ...c, showCard: true }))
           : rawCards;
         this.seats[idx].updateSeat({
-          name: isLocalUser ? 'You' : player.displayName,
+          name: isLocalUser ? 'You' : player.away ? `${player.displayName} (away)` : player.displayName,
           chipCount: player.chipCount,
           cards,
           isActive,

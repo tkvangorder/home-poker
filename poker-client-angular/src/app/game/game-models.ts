@@ -53,6 +53,8 @@ export interface Player {
   reBuys: number;
   addOns: number;
   tableId: string | null;
+  /** Timeouts in a row while AWAY; at the server's limit the player is folded with no timer. */
+  awayTimeouts?: number;
 }
 
 export interface SeatCard {

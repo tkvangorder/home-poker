@@ -221,7 +221,7 @@ Player buys chips into the game.
 
 #### LeaveGame
 
-Player leaves the game. If a hand is in progress, the leave takes effect after the current hand. The player record is kept in the game with status OUT for auditing (buy-in history, chip counts). A player who has left may rejoin later via `JoinGame`. Sent explicitly by the client. The server applies the same removal on its own when a disconnected player's grace period expires (see `PlayerDisconnected`).
+Player leaves the game. If the player is in a hand in progress, they keep their seat until the hand is complete: their hand is folded as soon as the action reaches them, with no timer (immediately, if the action is on them now; never when theirs is the last live hand), and the seat is freed when the hand ends. Otherwise the seat is freed at once. `PlayerLeft` is emitted when the player is actually gone from the seat. The player record is kept in the game with status OUT for auditing (buy-in history, chip counts). A player who has left may rejoin later via `JoinGame`. Sent explicitly by the client. The server applies the same removal on its own when a disconnected player's grace period expires (see `PlayerDisconnected`).
 
 | Field    | Type   | Description       |
 |----------|--------|-------------------|
@@ -230,7 +230,7 @@ Player leaves the game. If a hand is in progress, the leave takes effect after t
 
 **commandId:** `leave-game`
 **Accepted in states:** SCHEDULED, SEATING, ACTIVE, PAUSED
-**Emits:** `GameMessage`
+**Emits:** `GameMessage`, and `PlayerLeft` (now, or when the hand in progress is complete)
 
 ---
 
@@ -247,6 +247,22 @@ A seated player who is out of chips gives up their seat instead of rebuying. The
 **Accepted in states:** any, as long as the player is seated, has no chips, and is not in a hand in progress (seat status `JOINED_WAITING`)
 **Rejected when:** the player has no seat, is still in the current hand (wait until it is over), or has chips (use `LeaveGame`)
 **Emits:** `PlayerUnseated`
+
+---
+
+#### ImBack
+
+A seated player who was marked away (`PlayerAwayChanged`) says they have returned. Their status goes back to `ACTIVE`, their timeout count is cleared, and they get the full action timer from their next turn. Sending a `PlayerActionCommand`, a `PlayerIntent` or a `BuyIn` has the same effect; this command is for a player who is not on the clock, or who is being checked and folded with no timer and so never gets a turn to act in.
+
+| Field    | Type   | Description       |
+|----------|--------|-------------------|
+| `gameId` | String | Target game ID    |
+| `user`   | User   | (server-injected) |
+
+**commandId:** `im-back`
+**Accepted in states:** any. Ignored (no event) when the player is not away or has no seat.
+**Rejected when:** the user has not joined the game
+**Emits:** `PlayerAwayChanged` (`away: false`)
 
 ---
 
@@ -546,6 +562,44 @@ A player who ran out of chips left their seat: either they gave it up (`GiveUpSe
 
 ---
 
+#### PlayerLeft
+
+A player is gone from the game, and from their seat if they had one: they sent `LeaveGame`, or the server removed them after the disconnect grace period. A player who goes in the middle of a hand keeps the seat (folded) until the hand is complete, so the event comes then (after `HandComplete`), not when they asked to leave. A player who goes between hands (`WAITING_FOR_PLAYERS`, `PREDEAL`) or was never dealt in gets it at once. Clients should clear the seat.
+
+| Field            | Type    | Nullable | Description                                   |
+|------------------|---------|----------|-----------------------------------------------|
+| `timestamp`      | Instant | No       | When the player was removed                   |
+| `sequenceNumber` | long    | No       | Game-stream sequence number                   |
+| `gameId`         | String  | No       | Game ID                                       |
+| `userId`         | String  | No       | Player who left                               |
+| `tableId`        | String  | Yes      | Table they were seated at; null if unseated   |
+| `seatPosition`   | Integer | Yes      | 1-indexed seat they vacated; null if unseated |
+
+**eventType:** `player-left`
+
+---
+
+#### PlayerAwayChanged
+
+A seated player was marked away, or came back.
+
+- A player is marked away (`away: true`, `PlayerStatus.AWAY`) when their action timer runs out (`PlayerTimedOut`).
+- While away they are still dealt in, but get only 5 seconds to act instead of 30 (see `ActionOnPlayer.actionDeadline`).
+- After 2 more timeouts in a row while away (3 in all, counting the one that marked them away), they are acted for as soon as the action reaches them, with no timer and no `PlayerTimedOut` (just `ActionOnPlayer` then `PlayerActed`, in the same tick): a check when there is nothing to call, a fold when they would have to put chips in. Their blinds are still posted.
+- They come back (`away: false`) by sending `PlayerActionCommand`, `PlayerIntent`, `BuyIn` or `ImBack`. Reconnecting alone does not bring a player back.
+
+| Field            | Type    | Description                                         |
+|------------------|---------|-----------------------------------------------------|
+| `timestamp`      | Instant | When the status changed                             |
+| `sequenceNumber` | long    | Game-stream sequence number                         |
+| `gameId`         | String  | Game ID                                             |
+| `userId`         | String  | The player                                          |
+| `away`           | boolean | `true`: marked away. `false`: the player is back    |
+
+**eventType:** `player-away-changed`
+
+---
+
 #### PlayerMovedTables
 
 A player was reassigned to a different table during table balancing. Only emitted when the player's table actually changes.
@@ -579,10 +633,10 @@ Emitted on the 1→0 transition of the per-user listener ref count. If the same 
 **eventType:** `player-disconnected`
 
 **Notes:**
-- While a player is disconnected, the action-timeout path (`PlayerTimedOut`) is what acts on their turn. A disconnect does not immediately fold them or remove them from the game.
+- While a player is disconnected, the action-timeout path (`PlayerTimedOut`) is what acts on their turn. A disconnect does not immediately fold them or remove them from the game. The first timeout marks them away, which shortens their timer from then on (see `PlayerAwayChanged`).
 - **Grace-period eviction:** if the player hasn't reconnected within the disconnect grace period (120 seconds), the server removes them from the game using the same logic as `LeaveGame`. This only happens while the game is `ACTIVE` or `BALANCING`.
-  - A player in a hand stays seated until the hand ends and is then marked `OUT`. A player not in a hand is unseated immediately.
-  - There is no dedicated eviction event. Clients see a `GameMessage` (e.g. "Alice was removed after the disconnect grace period expired.") plus the usual seat/player updates.
+  - A player in a hand is marked `OUT` at once and keeps the seat until the hand ends; their hand is folded when the action reaches them. A player not in a hand is unseated immediately.
+  - Clients see a `GameMessage` (e.g. "Alice was removed after the disconnect grace period expired.") and a `PlayerLeft` when the seat is freed.
   - Reconnecting within the window (`PlayerReconnected`) cancels the eviction. The window restarts when the game starts or resumes, and after a server restart.
 - Clients may delay surfacing this in the UI to debounce flaky connections; the event itself fires immediately.
 
@@ -805,7 +859,7 @@ A player performed an action during a betting round. The event carries the resul
 
 #### PlayerTimedOut
 
-A player failed to act within the time limit; a default action was applied.
+A player failed to act within the time limit; a default action was applied (check if free, otherwise fold). The first timeout marks the player away (`PlayerAwayChanged`), which shortens their time limit for later turns.
 
 | Field            | Type         | Description                           |
 |------------------|--------------|---------------------------------------|
@@ -834,7 +888,7 @@ Action has moved to a specific seat. Carries the full decision context so client
 | `tableId`          | String  | Table ID                                                          |
 | `seatPosition`     | int     | 1-indexed seat position of the player on the clock                |
 | `userId`           | String  | The player on the clock                                           |
-| `actionDeadline`   | Instant | When the player must act by                                       |
+| `actionDeadline`   | Instant | When the player must act by: 30 seconds out, or 5 for a player marked away (`PlayerAwayChanged`) |
 | `currentBet`       | int     | Amount to call (the table's current bet)                          |
 | `minimumRaise`     | int     | Minimum raise amount                                              |
 | `callAmount`       | int     | Chips this seat owes to call (`currentBet - seat.currentBetAmount`) |
@@ -1234,6 +1288,16 @@ The things a player can throw with `ThrowItem`. The wire format is the enum name
 | `reBuys`     | int          | No       | Number of re-buys                        |
 | `addOns`     | int          | No       | Number of add-ons                        |
 | `tableId`    | String       | Yes      | ID of the table the player is seated at  |
+| `awayTimeouts` | int        | No       | Timeouts in a row while `AWAY`; at 2 the player is checked or folded with no timer |
+
+### PlayerStatus
+
+| Value       | Description |
+|-------------|-------------|
+| `ACTIVE`    | Playing and responding |
+| `AWAY`      | Idle. Without a seat: joined and not bought in yet. With a seat: their action timer ran out (see `PlayerAwayChanged`) |
+| `BUYING_IN` | Out of chips, seat held while they rebuy |
+| `OUT`       | Left the game or was removed. Mid-hand they keep the seat until the hand is complete (see `PlayerLeft`) |
 
 ---
 

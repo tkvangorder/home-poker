@@ -13,7 +13,9 @@ public enum PlayerStatus {
   ACTIVE,
 
   /**
-   * Player is in a game but idle.
+   * Player is in a game but idle: they have joined and not bought in yet, or they have a
+   * seat and let their action timer run out. A seated away player is still dealt in, on a
+   * short action timer.
    */
   AWAY,
 
