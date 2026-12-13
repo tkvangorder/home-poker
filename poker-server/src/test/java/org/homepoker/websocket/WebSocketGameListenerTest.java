@@ -2,6 +2,7 @@ package org.homepoker.websocket;
 
 import org.homepoker.model.MessageSeverity;
 import org.homepoker.model.event.SystemError;
+import org.homepoker.model.event.game.ChatMessage;
 import org.homepoker.model.event.game.GameMessage;
 import org.homepoker.model.event.table.HandStarted;
 import org.homepoker.model.event.table.HoleCardsDealt;
@@ -43,6 +44,12 @@ class WebSocketGameListenerTest {
   @Test
   void acceptsEvent_gameMessage_broadcast() {
     GameMessage event = new GameMessage(Instant.now(), 0L, "game1", "Hello");
+    assertThat(listener.acceptsEvent(event)).isTrue();
+  }
+
+  @Test
+  void acceptsEvent_chatMessageFromAnotherPlayer_broadcast() {
+    ChatMessage event = new ChatMessage(Instant.now(), 0L, "game1", "bob", "Hello");
     assertThat(listener.acceptsEvent(event)).isTrue();
   }
 

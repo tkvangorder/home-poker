@@ -623,4 +623,35 @@ describe('ActionPanelComponent', () => {
       expect(button()).toBeNull();
     });
   });
+
+  describe('chat box', () => {
+    let sent: string[];
+    let box: HTMLInputElement;
+    let form: HTMLFormElement;
+
+    beforeEach(() => {
+      sent = [];
+      cmp.sendChat.subscribe((m) => sent.push(m));
+      // Not this seat's turn: chat must work anyway.
+      setInputs(fixture, cmp, tableState({ actionPosition: 2 }), 1000, 3);
+      fixture.detectChanges();
+      box = fixture.nativeElement.querySelector('.panel-chat__input');
+      form = fixture.nativeElement.querySelector('.panel-chat');
+    });
+
+    it('sends the trimmed text and empties the box, also when it is not the player\'s turn', () => {
+      expect(cmp.isMyTurn).toBe(false);
+      box.value = '  nice hand ';
+      form.dispatchEvent(new Event('submit', { cancelable: true }));
+      expect(sent).toEqual(['nice hand']);
+      expect(box.value).toBe('');
+      expect(emitted).toEqual([]);
+    });
+
+    it('sends nothing when the box is blank', () => {
+      box.value = '   ';
+      form.dispatchEvent(new Event('submit', { cancelable: true }));
+      expect(sent).toEqual([]);
+    });
+  });
 });

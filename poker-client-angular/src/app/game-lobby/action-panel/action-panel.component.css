@@ -32,11 +32,31 @@
   50% { box-shadow: 0 0 0 2px rgba(233, 196, 106, 0.9), 0 0 30px rgba(233, 196, 106, 0.5); }
 }
 
+/* The panel is laid out on one grid: the status row and the sizing row are both split at
+   the middle with the same 0.5rem gutter as the action buttons, so every row starts and
+   ends on the same edges. */
 .action-panel__status {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 0.5rem;
+  /* Sets the status and the tools apart from the betting controls, which dim between turns. */
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid rgba(233, 196, 106, 0.14);
+}
+
+/* Left half: the turn and its clock. Right half: chat, add-on and settings. */
+.action-panel__turn-area,
+.action-panel__tools {
+  min-width: 0;
+  height: 2rem;
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  min-height: 1.5rem;
+}
+
+.action-panel__tools {
+  gap: 0.25rem;
 }
 
 .action-panel__turn {
@@ -54,6 +74,7 @@
 
 .action-panel__clock {
   flex: 1;
+  min-width: 0;
   height: 6px;
   border-radius: 3px;
   background: rgba(0, 0, 0, 0.5);
@@ -126,21 +147,21 @@
 /* ----- sizing row ----- */
 
 .sizing {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem 0.75rem;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
 }
 
 .sizing__presets {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
   gap: 0.35rem;
 }
 
 .preset {
-  height: 2.5rem;
-  padding: 0 0.8rem;
+  height: 2.75rem;
+  min-width: 0;
+  padding: 0 0.3rem;
   border-radius: 8px;
   border: 1px solid rgba(233, 196, 106, 0.3);
   background: rgba(233, 196, 106, 0.08);
@@ -166,6 +187,7 @@
 .stepper__arrow {
   display: grid;
   place-items: center;
+  flex: none;
   width: 3rem;
   border-radius: 8px;
   border: 1px solid rgba(0, 0, 0, 0.5);
@@ -190,8 +212,11 @@
 }
 
 .stepper__field {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.3rem;
   padding: 0 0.7rem;
   border-radius: 8px;
@@ -211,7 +236,7 @@
 }
 
 .stepper__input {
-  width: 5.5rem;
+  width: 4.5rem;
   min-width: 0;
   border: 0;
   outline: 0;
@@ -221,6 +246,17 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+
+/* Where the browser can size the box to what is typed, the amount sits right beside its
+   unit; elsewhere it keeps the fixed width above. */
+@supports (field-sizing: content) {
+  .stepper__input {
+    field-sizing: content;
+    width: auto;
+    min-width: 2ch;
+    max-width: 100%;
+  }
 }
 
 .stepper__other {
@@ -239,8 +275,69 @@
 
 /* ----- settings ----- */
 
+/* Chat box: a quiet well in the same shape as the bet box, so it reads as a place to type
+   without competing with the betting controls. Fills the right half up to the icons. */
+.panel-chat {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  height: 2rem;
+  margin-right: 0.25rem;
+  padding-left: 0.65rem;
+  border: 1px solid rgba(233, 196, 106, 0.18);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.panel-chat:hover {
+  border-color: rgba(233, 196, 106, 0.35);
+}
+
+.panel-chat:focus-within {
+  border-color: var(--brass);
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.panel-chat__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ivory);
+  font-size: 0.85rem;
+}
+
+.panel-chat__input::placeholder {
+  color: rgba(246, 239, 224, 0.38);
+}
+
+.panel-chat__send {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 8px;
+  color: var(--brass-bright);
+  transition: color 120ms ease, opacity 120ms ease;
+}
+
+/* Nothing typed yet: the send arrow steps back. */
+.panel-chat__input:placeholder-shown + .panel-chat__send {
+  color: rgba(246, 239, 224, 0.3);
+}
+
+.panel-chat__send:focus-visible {
+  outline: 2px solid var(--brass-bright);
+  outline-offset: -2px;
+}
+
 .panel-settings {
   position: relative;
+  flex: none;
   margin-left: auto;
   display: flex;
   align-items: center;
@@ -267,9 +364,9 @@
 .panel-settings__toggle {
   display: grid;
   place-items: center;
-  width: 1.9rem;
-  height: 1.9rem;
-  border-radius: 50%;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 8px;
   color: rgba(246, 239, 224, 0.6);
   transition: color 120ms ease, background 120ms ease;
 }
@@ -382,21 +479,16 @@
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 480px) {
-  .sizing__presets,
-  .stepper {
-    width: 100%;
+@media (max-width: 520px) {
+  /* Half a row is too narrow on a phone, so each half takes a row of its own:
+     turn, chat and tools, presets, bet box, then the action buttons. */
+  .action-panel__status,
+  .sizing {
+    grid-template-columns: 1fr;
   }
-  .preset,
-  .stepper__field {
-    flex: 1;
-  }
-  .preset {
-    padding: 0 0.3rem;
-  }
-  .stepper__input {
-    flex: 1;
-    width: auto;
+  .panel-chat__input {
+    /* Under 16px, iOS zooms the page when the box is focused. */
+    font-size: 1rem;
   }
 }
 

@@ -5,10 +5,12 @@ import { TableState, PlayerState } from '../../game/game-state.service';
 import { GameStatus } from '../../game/game-models';
 import { CountdownComponent } from '../rebuy-wait/countdown.component';
 import { rebuyWaitText } from '../rebuy-wait/rebuy-wait';
+import { ChatHintsComponent } from '../chat-hints/chat-hints.component';
+import { ClientGameMessage, UserMessageEvent } from '../../game/game-events';
 
 @Component({
   selector: 'app-table-view',
-  imports: [PhaserTableComponent, CountdownComponent],
+  imports: [PhaserTableComponent, CountdownComponent, ChatHintsComponent],
   templateUrl: './table-view.component.html',
   styleUrl: './table-view.component.css',
 })
@@ -17,6 +19,8 @@ export class TableViewComponent {
   @Input() players: PlayerState[] = [];
   @Input() gameStatus: GameStatus | null = null;
   @Input() currentUserId: string = '';
+  /** The game's message log; chat is hinted over the table as it arrives. */
+  @Input() messages: Array<ClientGameMessage | UserMessageEvent> = [];
   /** The player tapped hole cards to show them to the table: the card indexes (0 and/or 1). */
   @Output() showCards = new EventEmitter<number[]>();
 

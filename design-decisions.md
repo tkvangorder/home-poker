@@ -103,6 +103,17 @@ A forensic, god-view recording of every event, for admins to review hands.
   - An all-in called on the river has no cards to come, so it is an ordinary showdown in order.
 - **Time to show.** The review period is 12 s (`reviewHandTimeSeconds`; it was 8, which players found too short to decide and click). A card shown by choice during the review also guarantees at least 6 s more of it (`showCardsReviewSeconds`), so a show in the last second is still seen and can be answered. The extension moves `phaseStartedAt`; nothing new is stored or sent.
 
+### Chat
+
+- **What:** a player types a message and everyone in the game sees it. `SendChatMessage` (command) is answered with `ChatMessage` (a sequenced `GameEvent`) to all, the sender included.
+- **Game-wide, not per table.** One conversation for the whole game: a home game is usually one table, players who are watching or waiting for a seat can take part, and a player moved by table balancing keeps the conversation. There are no player-to-player messages.
+- **Who may send:** anyone who has joined the game, in any game status. An observer without a `Player` record (an admin who has not joined) cannot.
+- **Limits:** the server trims the text and rejects it when empty or over 500 characters (`SendChatMessage.MAX_MESSAGE_LENGTH`). There is no rate limit and no content filter.
+- **Untrusted text:** the message is relayed as typed. Clients must render it as plain text; the Angular client uses interpolation only.
+- **No history:** chat is not part of `GameSnapshot`, so a player who joins or reconnects sees only what is said from then on. The event store records chat like every other event.
+- **Client:** the messages panel has an input, and so does the status row of the action panel, so a player can chat without leaving the table. That row is split in half: the turn and its clock on the left, the chat box with the add-on and settings icons on the right (on a phone the two halves stack). The action-panel box works on any turn. Chat rows share the log with game messages; while the panel is hidden behind a tab, the Messages tab shows a count of unread chat from other players.
+- **Hints on the table:** chat from another player also appears along the top of the table as `Fred says "…"` and fades away over 5 seconds (`game-lobby/chat-hints/`). It is an HTML overlay on the table view, not a Phaser object, and never takes clicks. At most three show at once, and a long message is cut to two lines. The player's own message is hinted too, as `You said "…"`: typed from the action panel, it is the only sign at the table that it was sent. Only messages that arrive while the table is on screen are hinted.
+
 ### Deterministic decks and pot-distribution tests
 
 - **`Deck(List<Card>)`** is a production constructor that skips shuffling.
