@@ -20,6 +20,7 @@ import { PokerTableScene } from './scenes/poker-table.scene';
 import { TableState, PlayerState } from '../../game/game-state.service';
 import { UserPictureService } from '../../user/user-picture.service';
 import { TableSettingsService } from '../table-settings.service';
+import { GameStateService } from '../../game/game-state.service';
 
 @Component({
   selector: 'app-phaser-table',
@@ -35,6 +36,10 @@ export class PhaserTableComponent implements AfterViewInit, OnChanges, OnDestroy
   @Input() currentUserId: string = '';
   /** The player tapped hole cards to show them to the table: the card indexes (0 and/or 1). */
   @Output() showCards = new EventEmitter<number[]>();
+  /** The player picked an emote from the menu on their seat: the server's name for it. */
+  @Output() sendEmote = new EventEmitter<string>();
+  /** The player picked something to throw and who to throw it at. */
+  @Output() throwItem = new EventEmitter<{ item: string; targetUserId: string }>();
 
   private game: Phaser.Game | null = null;
   private bridge = new PhaserBridgeService();
@@ -42,11 +47,25 @@ export class PhaserTableComponent implements AfterViewInit, OnChanges, OnDestroy
   private readonly showCardsSubscription = this.bridge.showCards$.subscribe((cardIndexes) =>
     this.ngZone.run(() => this.showCards.emit(cardIndexes)),
   );
+  private readonly anticSubscriptions = [
+    this.bridge.sendEmote$.subscribe((emote) => this.ngZone.run(() => this.sendEmote.emit(emote))),
+    this.bridge.throwItem$.subscribe((thrown) => this.ngZone.run(() => this.throwItem.emit(thrown))),
+    // Emotes and thrown items are not state: hand each one to the table as it happens.
+    inject(GameStateService).getEvents().subscribe((event) => {
+      if (
+        (event.eventType === 'player-emoted' || event.eventType === 'item-thrown')
+        && event.tableId === this.tableState?.tableId
+      ) {
+        this.bridge.playAntic(event);
+      }
+    }),
+  ];
   private readonly pictureService = inject(UserPictureService);
   /** Amounts on the table follow the same dollars / blinds setting as the action panel. */
-  private readonly settingsSubscription = inject(TableSettingsService).settings$.subscribe((settings) =>
-    this.bridge.updateAmountDisplay(settings.display),
-  );
+  private readonly settingsSubscription = inject(TableSettingsService).settings$.subscribe((settings) => {
+    this.bridge.updateAmountDisplay(settings.display);
+    this.bridge.updateAnticsEnabled(settings.showAntics);
+  });
   /** One picture subscription per player seen at this table. */
   private readonly pictureSubscriptions = new Map<string, Subscription>();
 
@@ -106,6 +125,7 @@ export class PhaserTableComponent implements AfterViewInit, OnChanges, OnDestroy
     }
     this.settingsSubscription.unsubscribe();
     this.showCardsSubscription.unsubscribe();
+    for (const sub of this.anticSubscriptions) sub.unsubscribe();
     for (const sub of this.pictureSubscriptions.values()) sub.unsubscribe();
     this.pictureSubscriptions.clear();
     this.bridge.destroy();

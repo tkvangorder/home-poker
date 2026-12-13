@@ -99,6 +99,7 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
   private emphasis: 'idle' | 'active' | 'winner' = 'idle';
   private glowTween: Phaser.Tweens.Tween | null = null;
   private turnTagTween: Phaser.Tweens.Tween | null = null;
+  private knockTween: Phaser.Tweens.Tween | null = null;
   private readonly reducedMotion = prefersReducedMotion();
 
   private sizing: SeatSizing = {
@@ -248,6 +249,53 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
       if (card && Math.abs(x - card.x) <= halfW && Math.abs(y - card.y) <= halfH) return [i];
     }
     return null;
+  }
+
+  /** True when a player sits here. */
+  get occupied(): boolean {
+    return this.view != null;
+  }
+
+  /** The nameplate in scene coordinates: its centre and its size as drawn now. */
+  getPlateRect(): { x: number; y: number; width: number; height: number } {
+    return {
+      x: this.x,
+      y: this.y + this.plateCentreY() * this.scaleY,
+      width: this.sizing.plateWidth * this.scaleX,
+      height: this.sizing.plateHeight * this.scaleY,
+    };
+  }
+
+  /** True when a player sits here and the scene point is on their nameplate. */
+  plateContains(sceneX: number, sceneY: number): boolean {
+    if (!this.view || !this.visible) return false;
+    const plate = this.getPlateRect();
+    return Math.abs(sceneX - plate.x) <= plate.width / 2 && Math.abs(sceneY - plate.y) <= plate.height / 2;
+  }
+
+  /** The avatar disc in scene coordinates: where emotes play and throwables fly from and to. */
+  getAvatarCircle(): { x: number; y: number; r: number } {
+    const radius = this.sizing.plateHeight / 2;
+    return {
+      x: this.x + (-this.sizing.plateWidth / 2 + radius) * this.scaleX,
+      y: this.y + this.plateCentreY() * this.scaleY,
+      r: (radius - 3) * this.scaleX,
+    };
+  }
+
+  /** Rock the seat for a moment: something just hit it, or its player is steaming. */
+  knock(): void {
+    if (this.reducedMotion || this.knockTween?.isPlaying()) return;
+    this.knockTween = this.scene.tweens.add({
+      targets: this,
+      angle: { from: -5, to: 4 },
+      duration: 90,
+      yoyo: true,
+      repeat: 1,
+      ease: 'Sine.easeInOut',
+      onComplete: () => this.setAngle(0),
+      onStop: () => this.setAngle(0),
+    });
   }
 
   /** Mark the seat that is collecting the pot. Persists across re-renders. */
@@ -563,6 +611,9 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
     if (next === this.emphasis) return;
     this.emphasis = next;
     this.scene.tweens.killTweensOf(this);
+    // A knock in progress was just cut short: do not leave the seat tilted.
+    this.knockTween = null;
+    this.setAngle(0);
     if (this.glowTween) {
       this.glowTween.stop();
       this.glowTween = null;

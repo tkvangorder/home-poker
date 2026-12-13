@@ -144,6 +144,8 @@
               [currentUserId]="currentUserId"
               [messages]="(messages$ | async) ?? []"
               (showCards)="sendShowCards($event, tableState.tableId)"
+              (sendEmote)="sendEmote($event, tableState.tableId)"
+              (throwItem)="sendThrowItem($event.item, $event.targetUserId, tableState.tableId)"
             />
           } @else {
             <div class="flex items-center justify-center h-full card-surface">
@@ -185,6 +187,8 @@
               [currentUserId]="currentUserId"
               [messages]="(messages$ | async) ?? []"
               (showCards)="sendShowCards($event, tableState.tableId)"
+              (sendEmote)="sendEmote($event, tableState.tableId)"
+              (throwItem)="sendThrowItem($event.item, $event.targetUserId, tableState.tableId)"
             />
           } @else {
             <div class="flex items-center justify-center h-full card-surface rounded-lg">

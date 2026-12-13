@@ -114,6 +114,24 @@ A forensic, god-view recording of every event, for admins to review hands.
 - **Client:** the messages panel has an input, and so does the status row of the action panel, so a player can chat without leaving the table. That row is split in half: the turn and its clock on the left, the chat box with the add-on and settings icons on the right (on a phone the two halves stack). The action-panel box works on any turn. Chat rows share the log with game messages; while the panel is hidden behind a tab, the Messages tab shows a count of unread chat from other players.
 - **Hints on the table:** chat from another player also appears along the top of the table as `Fred says "…"` and fades away over 5 seconds (`game-lobby/chat-hints/`). It is an HTML overlay on the table view, not a Phaser object, and never takes clicks. At most three show at once, and a long message is cut to two lines. The player's own message is hinted too, as `You said "…"`: typed from the action panel, it is the only sign at the table that it was sent. Only messages that arrive while the table is on screen are hinted.
 
+### Emotes and throwables
+
+- **What:** a player can play an emote over their own seat, or throw something at another player at their table. Both are decoration: neither touches the hand, and neither event carries seat, card or chip data.
+- **The server only relays a name.** `SendEmote(emote)` is answered with `PlayerEmoted`, and `ThrowItem(item, targetUserId)` with `ItemThrown`: sequenced `TableEvent`s to everyone at the table, the sender included. How each one looks and moves is the client's business.
+- **Per table, unlike chat.** They are drawn on seats, so they belong to the table stream. The sender must be seated at the table, and so must the target of a throw (never the thrower). Allowed in every table status and hand phase.
+- **The lists are enums** (`Emote`, `ThrowableItem`), so the server rejects a name it does not know. They are expected to grow: adding one is an enum constant on the server and one registry entry on the client, and a client ignores a name it has no entry for.
+- **Cooldowns are the server's.** The same item cannot be thrown again by the same player for 10 s (`ThrowItem.COOLDOWN_SECONDS`), whoever it is aimed at; other items stay available. Emotes are limited to one every 2 s per player (`SendEmote.COOLDOWN_SECONDS`). `ItemThrown` carries `cooldownSeconds` so the client can count down without knowing the number.
+  - They live in memory in the `TableManager` (`Cooldowns`), are not persisted, and reset on a restart or when a player changes tables.
+- **Client registry:** `phaser-table/utils/antics.ts` holds one entry per emote and throwable: label, the word that pops over the seat, an icon (one SVG path, stroked into a texture at scene start), and how it moves (`motion` for emotes; `flight` and `impact` for throwables).
+- **The menu is a fan** of round buttons that opens from a seat's nameplate towards the middle of the table, so it stays on the canvas whichever seat it is on (`game-objects/antics-menu.ts`).
+  - Tapping your own nameplate shows emotes on the inner ring and throwables on the outer ring; a throwable picked there is then aimed by tapping a player.
+  - Tapping another player's nameplate shows throwables only, thrown at that player.
+  - A ring's radius is computed from how many buttons it holds (`ringRadius`), so longer lists push the ring outward instead of overlapping.
+  - A throwable on cooldown is dimmed and counts down in place of its name.
+- **Animation:** `game-objects/antics-layer.ts`. An emote covers the player's avatar for about two seconds; a thrown item flies avatar to avatar and bursts, drips or lands, and the target's seat rocks. With reduced motion the emote and the item appear without moving.
+- **A player can turn them off** ("Emotes and throwables" in the table settings, `showAntics`). Hidden means nothing is drawn and the menu does not open; the events still arrive and are dropped.
+- **Not built:** sounds, a "favourites" choice for when the lists outgrow one ring each, and a log line in the messages panel.
+
 ### Deterministic decks and pot-distribution tests
 
 - **`Deck(List<Card>)`** is a production constructor that skips shuffling.

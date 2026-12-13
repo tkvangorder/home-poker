@@ -23,6 +23,10 @@ export class TableViewComponent {
   @Input() messages: Array<ClientGameMessage | UserMessageEvent> = [];
   /** The player tapped hole cards to show them to the table: the card indexes (0 and/or 1). */
   @Output() showCards = new EventEmitter<number[]>();
+  /** The player picked an emote from the menu on their seat. */
+  @Output() sendEmote = new EventEmitter<string>();
+  /** The player picked something to throw and who to throw it at. */
+  @Output() throwItem = new EventEmitter<{ item: string; targetUserId: string }>();
 
   get showOverlay(): boolean {
     return this.gameStatus === 'PAUSED' || this.gameStatus === 'BALANCING';

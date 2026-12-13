@@ -14,12 +14,15 @@ export interface ActionPanelSettings {
   /** The step when `stepUnit` is CUSTOM. Used as a whole number of small blinds: see `snapToSmallBlind`. */
   customStepCents: number;
   display: AmountDisplay;
+  /** Show emotes and thrown items on the table, and the menu to send them. */
+  showAntics: boolean;
 }
 
 export const DEFAULT_SETTINGS: ActionPanelSettings = {
   stepUnit: 'BB',
   customStepCents: 100,
   display: 'DOLLARS',
+  showAntics: true,
 };
 
 export const SETTINGS_STORAGE_KEY = 'pokerActionPanel.settings';
@@ -118,6 +121,7 @@ function normalize(value: Partial<ActionPanelSettings> | null): ActionPanelSetti
       typeof custom === 'number' && Number.isFinite(custom) && custom >= 1
         ? Math.round(custom)
         : DEFAULT_SETTINGS.customStepCents,
+    showAntics: typeof value?.showAntics === 'boolean' ? value.showAntics : DEFAULT_SETTINGS.showAntics,
   };
 }
 

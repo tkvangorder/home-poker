@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { ChipColor } from './utils/chip-stack';
+import { EMOTES, THROWABLES, anticIconKey } from './utils/antics';
 
 /** Keys of the textures generated at scene start. All are drawn white-on-clear where tinting is expected. */
 export const TEX = {
@@ -115,6 +116,21 @@ function drawRays(size: number, count: number): HTMLCanvasElement {
   return el;
 }
 
+/** Icon texture size in pixels; the paths are authored in a 24 x 24 box. */
+const ICON_TEX = 96;
+
+/** An emote or throwable icon: its SVG path stroked in white, ready to tint. */
+function drawIcon(path: string): HTMLCanvasElement {
+  const { el, ctx } = canvas(ICON_TEX, ICON_TEX);
+  ctx.scale(ICON_TEX / 24, ICON_TEX / 24);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.8;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.stroke(new Path2D(path));
+  return el;
+}
+
 /** Generate the shared textures once per game. Safe to call again (e.g. after a scene restart). */
 export function ensureTextures(scene: Phaser.Scene): void {
   const tm = scene.textures;
@@ -133,5 +149,8 @@ export function ensureTextures(scene: Phaser.Scene): void {
   });
   for (const color of Object.keys(CHIP_FACES) as ChipColor[]) {
     add(TEX.chip(color), () => drawChip(color));
+  }
+  for (const antic of [...EMOTES, ...THROWABLES]) {
+    add(anticIconKey(antic.id), () => drawIcon(antic.icon));
   }
 }

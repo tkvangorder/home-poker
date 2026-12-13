@@ -346,6 +346,43 @@ Player turns one or both of their own hole cards face up for the whole table onc
 
 ---
 
+#### SendEmote
+
+Plays an emote over the sender's own seat for everyone at the table. Cosmetic only: it never affects the hand. The server answers with a `PlayerEmoted` table event.
+
+| Field     | Type   | Description                         |
+|-----------|--------|-------------------------------------|
+| `gameId`  | String | Target game ID                      |
+| `tableId` | String | Target table ID                     |
+| `user`    | User   | (server-injected)                   |
+| `emote`   | Emote  | Which emote to play (see `Emote`)   |
+
+**commandId:** `send-emote`
+**Accepted in phases:** Any, in any table status
+**Rejected when:** the sender is not seated at the table, `emote` is missing, or the sender sent another emote less than 2 seconds ago
+**Emits:** `PlayerEmoted`
+
+---
+
+#### ThrowItem
+
+Throws something at another player seated at the same table, for everyone at the table to see. Cosmetic only: it never affects the hand. The server answers with an `ItemThrown` table event.
+
+| Field          | Type          | Description                                |
+|----------------|---------------|--------------------------------------------|
+| `gameId`       | String        | Target game ID                             |
+| `tableId`      | String        | Target table ID                            |
+| `user`         | User          | (server-injected)                          |
+| `item`         | ThrowableItem | What to throw (see `ThrowableItem`)        |
+| `targetUserId` | String        | The player it is thrown at                 |
+
+**commandId:** `throw-item`
+**Accepted in phases:** Any, in any table status
+**Rejected when:** the sender or the target is not seated at the table, the target is the sender, `item` is missing, or the sender threw the same item less than 10 seconds ago. The cooldown is per player and per item, whoever it was thrown at: other items stay available. Cooldowns are held in memory and reset when the server restarts.
+**Emits:** `ItemThrown`
+
+---
+
 #### PostBlind
 
 New arrival posts a blind to enter play immediately instead of waiting for their natural blind position.
@@ -896,6 +933,45 @@ The hand has finished; entering the review period.
 
 ---
 
+#### PlayerEmoted
+
+A player played an emote over their own seat, in response to `SendEmote`. The sender receives it too. It carries no game state; each client decides how to draw the emote, and should ignore an `emote` value it does not know.
+
+| Field            | Type    | Description                                      |
+|------------------|---------|--------------------------------------------------|
+| `timestamp`      | Instant | When the emote was sent                          |
+| `sequenceNumber` | long    | Per-table stream sequence number                 |
+| `gameId`         | String  | Game ID                                          |
+| `tableId`        | String  | Table ID                                         |
+| `seatPosition`   | int     | 1-indexed seat position of the player who sent it |
+| `userId`         | String  | That player's ID                                 |
+| `emote`          | Emote   | Which emote to play                              |
+
+**eventType:** `player-emoted`
+
+---
+
+#### ItemThrown
+
+A player threw something at another player at the same table, in response to `ThrowItem`. The thrower and the target receive it too. It carries no game state; each client decides how to draw the flight and the impact, and should ignore an `item` value it does not know.
+
+| Field                | Type          | Description                                                      |
+|----------------------|---------------|------------------------------------------------------------------|
+| `timestamp`          | Instant       | When the item was thrown                                         |
+| `sequenceNumber`     | long          | Per-table stream sequence number                                 |
+| `gameId`             | String        | Game ID                                                          |
+| `tableId`            | String        | Table ID                                                         |
+| `seatPosition`       | int           | 1-indexed seat position of the player who threw it               |
+| `userId`             | String        | That player's ID                                                 |
+| `targetSeatPosition` | int           | 1-indexed seat position of the player it was thrown at           |
+| `targetUserId`       | String        | That player's ID                                                 |
+| `item`               | ThrowableItem | What was thrown                                                  |
+| `cooldownSeconds`    | int           | How long the thrower must wait before throwing this item again   |
+
+**eventType:** `item-thrown`
+
+---
+
 ### User Events
 
 User events are targeted to a specific player. They implement `UserEvent`.
@@ -1097,6 +1173,40 @@ Codified status of a seat's player within the current hand. Distinct from `Playe
 | `FOLDED`      | Folded this hand                                                   |
 | `ALL_IN`      | Committed all chips; no further action this hand                   |
 | `SITTING_OUT` | Seated but not participating (must post blind, missed BB, etc.)    |
+
+---
+
+### Emote
+
+The emotes a player can send with `SendEmote`. The wire format is the enum name. The list is expected to grow: a client should ignore a value it does not know.
+
+| Value       | Meaning                                   |
+|-------------|-------------------------------------------|
+| `NICE_HAND` | Compliment on a hand                      |
+| `LAUGH`     | Laughing                                  |
+| `TILT`      | Steaming                                  |
+| `SLEEPY`    | Bored, or waiting on a slow player        |
+| `OUCH`      | A bad beat                                |
+| `SWEATING`  | A hard decision                           |
+| `I_SEE_YOU` | Suspicious of a bet                       |
+| `SHIP_IT`   | Celebrating a pot                         |
+
+---
+
+### ThrowableItem
+
+The things a player can throw with `ThrowItem`. The wire format is the enum name. The list is expected to grow: a client should ignore a value it does not know.
+
+| Value       |
+|-------------|
+| `TOMATO`    |
+| `FISH`      |
+| `HORSESHOE` |
+| `TISSUES`   |
+| `CHIP`      |
+| `BEER`      |
+| `SNOWBALL`  |
+| `ROSE`      |
 
 ---
 

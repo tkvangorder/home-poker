@@ -5,6 +5,8 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import org.homepoker.lib.util.JsonUtils;
 import org.homepoker.test.TestUtils;
+import org.homepoker.model.game.Emote;
+import org.homepoker.model.game.ThrowableItem;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,6 +54,35 @@ public class CommandSerializationTest {
     assertThat(deserialized.commandId()).isEqualTo("send-chat-message");
     assertThat(deserialized.gameId()).isEqualTo("gameId");
     assertThat(((SendChatMessage) deserialized).message()).isEqualTo("nice hand");
+    assertThat(deserialized.user()).isNull();
+  }
+
+  @Test
+  void testSendEmoteSerialization() {
+    SendEmote command = new SendEmote("gameId", "tableId", TestUtils.testUser(), Emote.NICE_HAND);
+    String json = JsonUtils.toJson(command, objectMapper);
+    assertThat(json).contains("\"commandId\":\"send-emote\"", "\"emote\":\"NICE_HAND\"").doesNotContain("user");
+    GameCommand deserialized = JsonUtils.jsonToObject(json, GameCommand.class, objectMapper);
+    assertThat(deserialized).isInstanceOf(SendEmote.class);
+    assert deserialized != null;
+    assertThat(deserialized.commandId()).isEqualTo("send-emote");
+    assertThat(((SendEmote) deserialized).tableId()).isEqualTo("tableId");
+    assertThat(((SendEmote) deserialized).emote()).isEqualTo(Emote.NICE_HAND);
+    assertThat(deserialized.user()).isNull();
+  }
+
+  @Test
+  void testThrowItemSerialization() {
+    ThrowItem command = new ThrowItem("gameId", "tableId", TestUtils.testUser(), ThrowableItem.TOMATO, "bob");
+    String json = JsonUtils.toJson(command, objectMapper);
+    assertThat(json).contains("\"commandId\":\"throw-item\"", "\"item\":\"TOMATO\"", "\"targetUserId\":\"bob\"");
+    GameCommand deserialized = JsonUtils.jsonToObject(json, GameCommand.class, objectMapper);
+    assertThat(deserialized).isInstanceOf(ThrowItem.class);
+    assert deserialized != null;
+    assertThat(deserialized.commandId()).isEqualTo("throw-item");
+    assertThat(((ThrowItem) deserialized).tableId()).isEqualTo("tableId");
+    assertThat(((ThrowItem) deserialized).item()).isEqualTo(ThrowableItem.TOMATO);
+    assertThat(((ThrowItem) deserialized).targetUserId()).isEqualTo("bob");
     assertThat(deserialized.user()).isNull();
   }
 

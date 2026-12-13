@@ -72,4 +72,15 @@ describe('bet-format', () => {
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ stepUnit: 'X', display: 'BOTH', customStepCents: -4 }));
     expect(loadSettings()).toEqual({ ...DEFAULT_SETTINGS, display: 'BOTH' });
   });
+
+  it('shows emotes and throwables unless the player turned them off', () => {
+    localStorage.clear();
+    expect(loadSettings().showAntics).toBe(true);
+    // Settings saved before the choice existed keep them on.
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ stepUnit: 'SB', display: 'BB' }));
+    expect(loadSettings()).toEqual({ ...DEFAULT_SETTINGS, stepUnit: 'SB', display: 'BB', showAntics: true });
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ showAntics: false }));
+    expect(loadSettings().showAntics).toBe(false);
+    localStorage.clear();
+  });
 });
