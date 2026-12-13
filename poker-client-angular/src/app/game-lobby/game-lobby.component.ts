@@ -256,6 +256,22 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** Play an emote over the player's own seat. */
+  sendEmote(emote: string, tableId: string): void {
+    this.webSocketService.sendCommand({ commandId: 'send-emote', gameId: this.gameId, tableId, emote });
+  }
+
+  /** Throw something at another player at the table. */
+  sendThrowItem(item: string, targetUserId: string, tableId: string): void {
+    this.webSocketService.sendCommand({
+      commandId: 'throw-item',
+      gameId: this.gameId,
+      tableId,
+      item,
+      targetUserId,
+    });
+  }
+
   leaveGame(): void {
     this.webSocketService.sendCommand({
       commandId: 'leave-game',

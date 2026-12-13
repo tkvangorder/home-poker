@@ -6,9 +6,13 @@ import org.homepoker.model.event.game.PlayerReconnected;
 import org.homepoker.model.event.game.PlayerUnseated;
 import org.homepoker.model.event.table.BlindPosted;
 import org.homepoker.model.event.table.CardsShown;
+import org.homepoker.model.event.table.ItemThrown;
+import org.homepoker.model.event.table.PlayerEmoted;
 import org.homepoker.model.event.table.WaitingForRebuys;
 import org.homepoker.model.event.user.ProfilePictures;
 import org.homepoker.model.game.BlindType;
+import org.homepoker.model.game.Emote;
+import org.homepoker.model.game.ThrowableItem;
 import org.homepoker.model.poker.Card;
 import org.homepoker.model.poker.CardSuit;
 import org.homepoker.model.poker.CardValue;
@@ -59,6 +63,43 @@ class PokerEventSerializationTest {
     assertThat(parsed).isEqualTo(original);
     assertThat(parsed.sequenceNumber()).isEqualTo(11L);
     assertThat(original.withSequenceNumber(12L).sequenceNumber()).isEqualTo(12L);
+  }
+
+  @Test
+  void playerEmotedRoundTripsWithSequenceNumber() {
+    PlayerEmoted original = new PlayerEmoted(
+        Instant.parse("2026-12-12T12:00:00Z"), 7L, "g1", "t1", 3, "alice", Emote.TILT);
+    String json = objectMapper.writeValueAsString(original);
+    PlayerEmoted parsed = objectMapper.readValue(json, PlayerEmoted.class);
+    assertThat(parsed).isEqualTo(original);
+    assertThat(original.withSequenceNumber(8L).sequenceNumber()).isEqualTo(8L);
+  }
+
+  @Test
+  void itemThrownRoundTripsWithSequenceNumber() {
+    ItemThrown original = new ItemThrown(
+        Instant.parse("2026-12-12T12:00:00Z"), 9L, "g1", "t1", 3, "alice", 5, "bob",
+        ThrowableItem.FISH, 10);
+    String json = objectMapper.writeValueAsString(original);
+    ItemThrown parsed = objectMapper.readValue(json, ItemThrown.class);
+    assertThat(parsed).isEqualTo(original);
+    assertThat(original.withSequenceNumber(10L)).isEqualTo(new ItemThrown(
+        original.timestamp(), 10L, "g1", "t1", 3, "alice", 5, "bob", ThrowableItem.FISH, 10));
+  }
+
+  /** Emotes and thrown items are broadcast to the table: they must never carry seat contents. */
+  @Test
+  void emoteAndThrowEventsCarryNoCardsOrIntents() {
+    String emoted = objectMapper.writeValueAsString(new PlayerEmoted(
+        Instant.parse("2026-12-12T12:00:00Z"), 7L, "g1", "t1", 3, "alice", Emote.TILT));
+    String thrown = objectMapper.writeValueAsString(new ItemThrown(
+        Instant.parse("2026-12-12T12:00:00Z"), 9L, "g1", "t1", 3, "alice", 5, "bob", ThrowableItem.FISH, 10));
+
+    assertThat(objectMapper.readTree(emoted).propertyNames()).containsExactlyInAnyOrder(
+        "eventType", "timestamp", "sequenceNumber", "gameId", "tableId", "seatPosition", "userId", "emote", "valid");
+    assertThat(objectMapper.readTree(thrown).propertyNames()).containsExactlyInAnyOrder(
+        "eventType", "timestamp", "sequenceNumber", "gameId", "tableId", "seatPosition", "userId",
+        "targetSeatPosition", "targetUserId", "item", "cooldownSeconds", "valid");
   }
 
   @Test

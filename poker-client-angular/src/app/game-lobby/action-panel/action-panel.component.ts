@@ -340,6 +340,10 @@ export class ActionPanelComponent implements OnChanges, OnDestroy {
     this.updateSettings({ stepUnit: unit });
   }
 
+  setShowAntics(showAntics: boolean): void {
+    this.updateSettings({ showAntics });
+  }
+
   setDisplay(display: AmountDisplay): void {
     this.updateSettings({ display });
   }

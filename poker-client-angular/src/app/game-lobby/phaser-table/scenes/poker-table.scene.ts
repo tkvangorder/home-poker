@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { Subscription } from 'rxjs';
 import { PhaserBridgeService } from '../phaser-bridge.service';
 import { TableState, PlayerState } from '../../../game/game-state.service';
-import { PotResult } from '../../../game/game-events';
+import { AnticEvent, PotResult } from '../../../game/game-events';
 import { TableFelt } from '../game-objects/table-felt';
 import { SeatDisplay } from '../game-objects/seat-display';
 import { CommunityCards } from '../game-objects/community-cards';
@@ -11,6 +11,11 @@ import { DealerButton } from '../game-objects/dealer-button';
 import { BetChip } from '../game-objects/bet-chip';
 import { WinnerBanner } from '../game-objects/winner-banner';
 import { ActionCallout } from '../game-objects/action-callout';
+import { AnticOption, AnticsMenu } from '../game-objects/antics-menu';
+import { AnticsLayer } from '../game-objects/antics-layer';
+import {
+  EMOTES, THROWABLES, ThrowableDef, cooldownSecondsLeft, findEmote, findThrowable,
+} from '../utils/antics';
 import {
   buildShowdownStages, formatStageLine2, ShowdownStage, stageCaption, stageHeadline,
 } from '../utils/showdown-sequence';
@@ -80,6 +85,18 @@ export class PokerTableScene extends Phaser.Scene {
   private localSeatIdx: number | null = null;
   private showCursorOn = false;
 
+  // Emotes and throwables.
+  private anticsMenu!: AnticsMenu;
+  private anticsLayer!: AnticsLayer;
+  private anticsEnabled = true;
+  /** Who sits in each seat (index = position - 1), or null for an open seat. */
+  private seatUserIds: Array<string | null> = [];
+  /** The throwable the player picked from their own seat and has yet to aim. */
+  private aimingItem: ThrowableDef | null = null;
+  /** When each throwable the player threw is ready again (epoch ms), from `item-thrown`. */
+  private throwReadyAt = new Map<string, number>();
+  private plateWidth = 140;
+
   // Showdown presentation: stages cycle one winning hand at a time.
   private showdownStages: ShowdownStage[] = [];
   private showdownStageIndex = 0;
@@ -147,21 +164,24 @@ export class PokerTableScene extends Phaser.Scene {
       emitting: false,
     }).setDepth(11);
 
+    this.anticsMenu = new AnticsMenu(this);
+    this.anticsLayer = new AnticsLayer(this);
+
     this.layoutAll(this.scale.width, this.scale.height);
 
     this.scale.on('resize', (gameSize: Phaser.Structs.Size) => {
+      // The menu and the aiming marks are laid out for the old size: drop them.
+      this.anticsMenu.close();
+      this.stopAiming();
       this.layoutAll(gameSize.width, gameSize.height);
       this.renderState();
     });
 
-    // Once the hand is over the local player can tap their own cards to show them to
-    // the table.
-    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      const target = this.showTargetAt(pointer.x, pointer.y);
-      if (target) this.bridge.requestShowCards(target);
-    });
+    // Taps: the emote and throwable menu, then the player's own cards (to show them once
+    // the hand is over), then a seat's nameplate (to open the menu).
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => this.handleTap(pointer.x, pointer.y));
     this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
-      const over = this.showTargetAt(pointer.x, pointer.y) != null;
+      const over = this.isTappable(pointer.x, pointer.y);
       if (over === this.showCursorOn) return;
       this.showCursorOn = over;
       this.input.setDefaultCursor(over ? 'pointer' : 'default');
@@ -187,11 +207,162 @@ export class PokerTableScene extends Phaser.Scene {
       this.bridge.pictures$.subscribe((pictures) => this.syncAvatars(pictures)),
       // Dollars / big blinds / both: redraw every amount when the player changes it.
       this.bridge.amountDisplay$.subscribe(() => this.renderState()),
+      this.bridge.anticsEnabled$.subscribe((enabled) => {
+        this.anticsEnabled = enabled;
+        if (!enabled) {
+          this.anticsMenu.close();
+          this.stopAiming();
+          this.anticsLayer.clear();
+        }
+      }),
+      this.bridge.antics$.subscribe((event) => this.playAntic(event)),
     );
   }
 
   override update(): void {
     this.tickTimer();
+    if (this.anticsMenu.isOpen) this.anticsMenu.showCooldowns((id) => this.throwCooldown(id));
+  }
+
+  // --- Emotes and throwables ----------------------------------------------------
+
+  private handleTap(x: number, y: number): void {
+    if (this.anticsMenu.isOpen) {
+      this.pickFromMenu(this.anticsMenu.optionAt(x, y));
+      return;
+    }
+    if (this.aimingItem) {
+      // A tap on another player throws; a tap anywhere else calls it off.
+      const item = this.aimingItem;
+      const seatIdx = this.anticSeatAt(x, y);
+      this.stopAiming();
+      const targetUserId = seatIdx != null && seatIdx !== this.localSeatIdx ? this.seatUserIds[seatIdx] : null;
+      if (targetUserId) this.bridge.requestThrow(item.id, targetUserId);
+      return;
+    }
+    const cards = this.showTargetAt(x, y);
+    if (cards) {
+      this.bridge.requestShowCards(cards);
+      return;
+    }
+    const seatIdx = this.anticSeatAt(x, y);
+    if (seatIdx != null) this.openAnticsMenu(seatIdx);
+  }
+
+  /** A tap in the open menu: an emote plays, a throwable is thrown or aimed, anything else closes it. */
+  private pickFromMenu(option: AnticOption | null): void {
+    if (!option) {
+      this.anticsMenu.close();
+      return;
+    }
+    if (option.kind === 'emote') {
+      this.anticsMenu.close();
+      this.bridge.requestEmote(option.id);
+      return;
+    }
+    if (this.throwCooldown(option.id) > 0) return; // still cooling down: leave the menu open
+    const targetUserId = this.anticsMenu.targetUserId;
+    this.anticsMenu.close();
+    if (targetUserId) {
+      this.bridge.requestThrow(option.id, targetUserId);
+    } else {
+      this.startAiming(option.id);
+    }
+  }
+
+  /**
+   * Open the menu on a seat, fanned towards the middle of the table. On the player's own
+   * seat it offers emotes and, with someone to throw at, throwables (the target is picked
+   * next). On another player's seat it offers throwables only, aimed at that player.
+   */
+  private openAnticsMenu(seatIdx: number): void {
+    const plate = this.seats[seatIdx].getPlateRect();
+    const own = seatIdx === this.localSeatIdx;
+    const emotes: AnticOption[] = EMOTES.map((e) => ({ kind: 'emote', id: e.id, label: e.label }));
+    const throwables: AnticOption[] = THROWABLES.map((t) => ({ kind: 'throwable', id: t.id, label: t.label }));
+    const buttonSize = Math.max(40, Math.round(this.plateWidth * 0.34));
+    this.anticsMenu.open({
+      origin: { x: plate.x, y: plate.y },
+      facing: Math.atan2(this.cy - plate.y, this.cx - plate.x),
+      buttonSize,
+      minRadius: plate.width / 2 + buttonSize * 0.7,
+      rings: own ? [emotes, this.otherPlayerSeats().length > 0 ? throwables : []] : [throwables],
+      targetUserId: own ? null : this.seatUserIds[seatIdx],
+    });
+    this.anticsMenu.showCooldowns((id) => this.throwCooldown(id));
+  }
+
+  private startAiming(throwableId: string): void {
+    const item = findThrowable(throwableId);
+    const targets = this.otherPlayerSeats();
+    if (!item || targets.length === 0 || this.localSeatIdx == null) return;
+    this.aimingItem = item;
+    // The hint sits between the player's seat and the middle of the table.
+    const plate = this.seats[this.localSeatIdx].getPlateRect();
+    const hintAt = {
+      x: plate.x + (this.cx - plate.x) * 0.45,
+      y: plate.y + (this.cy - plate.y) * 0.45,
+    };
+    this.anticsLayer.showAim(targets, hintAt, `Tap a player to throw the ${item.label.toLowerCase()}`);
+  }
+
+  private stopAiming(): void {
+    this.aimingItem = null;
+    this.anticsLayer?.clearAim();
+  }
+
+  /** The seats of every other player at the table: who the local player can throw at. */
+  private otherPlayerSeats(): SeatDisplay[] {
+    return this.seats.filter((_, idx) => idx !== this.localSeatIdx && this.seatUserIds[idx] != null);
+  }
+
+  /**
+   * The seat whose nameplate is under a scene point, when tapping it does something: the
+   * player is seated here and has not hidden emotes and throwables. Null otherwise.
+   */
+  private anticSeatAt(x: number, y: number): number | null {
+    if (!this.anticsEnabled || this.localSeatIdx == null) return null;
+    for (let idx = 0; idx < this.seats.length; idx++) {
+      if (this.seatUserIds[idx] != null && this.seats[idx].plateContains(x, y)) return idx;
+    }
+    return null;
+  }
+
+  /** Would a tap here do anything? Drives the pointer cursor. */
+  private isTappable(x: number, y: number): boolean {
+    if (this.anticsMenu.isOpen) return this.anticsMenu.optionAt(x, y) != null;
+    const seatIdx = this.anticSeatAt(x, y);
+    if (this.aimingItem) return seatIdx != null && seatIdx !== this.localSeatIdx;
+    return this.showTargetAt(x, y) != null || seatIdx != null;
+  }
+
+  /** Seconds until the local player may throw this item again. */
+  private throwCooldown(throwableId: string): number {
+    return cooldownSecondsLeft(this.throwReadyAt.get(throwableId), Date.now());
+  }
+
+  /** An emote or a thrown item arrived from the server: animate it. */
+  private playAntic(event: AnticEvent): void {
+    if (event.eventType === 'item-thrown' && event.userId === this.currentUserId) {
+      this.throwReadyAt.set(event.item, Date.now() + event.cooldownSeconds * 1000);
+    }
+    if (!this.anticsEnabled) return;
+    const seat = this.occupiedSeat(event.seatPosition);
+    if (!seat) return;
+    if (event.eventType === 'player-emoted') {
+      // A name this client has no entry for (a newer server) is ignored.
+      const emote = findEmote(event.emote);
+      if (emote) this.anticsLayer.playEmote(seat, emote);
+      return;
+    }
+    const item = findThrowable(event.item);
+    const target = this.occupiedSeat(event.targetSeatPosition);
+    if (item && target) this.anticsLayer.playThrow(seat, target, item);
+  }
+
+  private occupiedSeat(position: number): SeatDisplay | null {
+    const seat = position >= 1 && position <= MAX_SEATS ? this.seats[position - 1] : undefined;
+    return seat?.occupied ? seat : null;
   }
 
   /** Push the current clock reading into the seat on the clock. */
@@ -289,8 +460,10 @@ export class PokerTableScene extends Phaser.Scene {
     const seatRy = this.tableRy * 1.3;
     this.seatPositions = getAllSeatPositions(this.cx, this.cy, seatRx, seatRy);
 
+    this.anticsLayer.setUnit(u);
+    this.plateWidth = Math.max(104, u * 0.125);
     const seatSizing = {
-      plateWidth: Math.max(104, u * 0.125),
+      plateWidth: this.plateWidth,
       plateHeight: Math.max(34, u * 0.04),
       nameSize: Math.max(10, Math.round(u * 0.0105)),
       stackSize: Math.max(10, Math.round(u * 0.0105)),
@@ -351,6 +524,10 @@ export class PokerTableScene extends Phaser.Scene {
       this.resetActionCallouts();
       this.abortShowdown();
       this.renderedHandNumber = null;
+      this.localSeatIdx = null;
+      this.seatUserIds = [];
+      this.anticsMenu.close();
+      this.stopAiming();
       for (const seat of this.seats) seat.updateSeat(null);
       for (const chip of this.betChips) chip.setAmount(0, 0);
       this.communityCards.updateCards([]);
@@ -376,6 +553,7 @@ export class PokerTableScene extends Phaser.Scene {
     const potY = this.potDisplay.y;
     let chipsCollected = false;
     this.localSeatIdx = null;
+    this.seatUserIds = Array.from({ length: MAX_SEATS }, (_, idx) => seatPlayerMap.get(idx + 1)?.userId ?? null);
 
     for (let pos = 1; pos <= MAX_SEATS; pos++) {
       const idx = pos - 1;
@@ -433,6 +611,12 @@ export class PokerTableScene extends Phaser.Scene {
         this.lastSeenActionSeq[idx] = badgeState.actionSeq;
         this.announceAction(idx, badgeState.line1, badgeTextColor(badgeState.kind), badgeState.kind === 'all-in');
       }
+    }
+
+    // The player left their seat while picking: there is nothing to send from any more.
+    if (this.localSeatIdx == null) {
+      this.anticsMenu.close();
+      this.stopAiming();
     }
 
     if (chipsCollected) {
@@ -759,6 +943,9 @@ export class PokerTableScene extends Phaser.Scene {
   }
 
   shutdown(): void {
+    this.anticsMenu.close();
+    this.aimingItem = null;
+    this.anticsLayer.clear();
     this.abortShowdown();
     this.input.setDefaultCursor('default');
     this.avatarUrls.clear();

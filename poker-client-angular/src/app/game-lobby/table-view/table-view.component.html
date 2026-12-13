@@ -5,6 +5,8 @@
       [players]="players"
       [currentUserId]="currentUserId"
       (showCards)="showCards.emit($event)"
+      (sendEmote)="sendEmote.emit($event)"
+      (throwItem)="throwItem.emit($event)"
     />
   }
 

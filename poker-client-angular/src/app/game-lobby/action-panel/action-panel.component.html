@@ -140,6 +140,35 @@
               }
             </span>
           </div>
+
+          <div class="panel-settings__group">
+            <span class="panel-settings__label">Emotes and throwables</span>
+            <div class="panel-settings__choices">
+              <button
+                type="button"
+                class="panel-settings__choice"
+                [class.panel-settings__choice--on]="settings.showAntics"
+                [attr.aria-pressed]="settings.showAntics"
+                (click)="setShowAntics(true)">
+                Show
+              </button>
+              <button
+                type="button"
+                class="panel-settings__choice"
+                [class.panel-settings__choice--on]="!settings.showAntics"
+                [attr.aria-pressed]="!settings.showAntics"
+                (click)="setShowAntics(false)">
+                Hide
+              </button>
+            </div>
+            <span class="panel-settings__note">
+              @if (settings.showAntics) {
+                Tap your seat to send an emote or throw something. Tap another player to throw something at them.
+              } @else {
+                Nothing other players send or throw is shown on your table.
+              }
+            </span>
+          </div>
         </div>
       }
     </div>

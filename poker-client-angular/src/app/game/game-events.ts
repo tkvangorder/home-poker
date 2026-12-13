@@ -330,6 +330,37 @@ export interface CardsShownEvent {
   handDescription: string | null;
 }
 
+/** A player played an emote over their own seat. Cosmetic: it changes no game state. */
+export interface PlayerEmotedEvent {
+  eventType: 'player-emoted';
+  timestamp: string;
+  gameId: string;
+  tableId: string;
+  seatPosition: number;
+  userId: string;
+  /** The server's `Emote` name. May be one this client does not know: ignore it then. */
+  emote: string;
+}
+
+/** A player threw something at another player at the table. Cosmetic: it changes no game state. */
+export interface ItemThrownEvent {
+  eventType: 'item-thrown';
+  timestamp: string;
+  gameId: string;
+  tableId: string;
+  seatPosition: number;
+  userId: string;
+  targetSeatPosition: number;
+  targetUserId: string;
+  /** The server's `ThrowableItem` name. May be one this client does not know: ignore it then. */
+  item: string;
+  /** How long the thrower must wait before throwing this item again. */
+  cooldownSeconds: number;
+}
+
+/** The two purely decorative table events the table renderer animates. */
+export type AnticEvent = PlayerEmotedEvent | ItemThrownEvent;
+
 export interface HandCompleteEvent {
   eventType: 'hand-complete';
   timestamp: string;
@@ -410,6 +441,8 @@ export type GameEvent =
   | BettingRoundCompleteEvent
   | ShowdownResultEvent
   | CardsShownEvent
+  | PlayerEmotedEvent
+  | ItemThrownEvent
   | HandCompleteEvent
   | UserMessageEvent
   | GameSnapshotEvent

@@ -120,6 +120,25 @@ export interface ShowCardsCommand {
   cardIndexes?: number[];
 }
 
+/** Plays an emote over the sender's own seat; answered with `player-emoted` to the table. */
+export interface SendEmoteCommand {
+  commandId: 'send-emote';
+  gameId: string;
+  tableId: string;
+  /** The server's `Emote` name, e.g. `NICE_HAND`. */
+  emote: string;
+}
+
+/** Throws something at another player at the table; answered with `item-thrown` to the table. */
+export interface ThrowItemCommand {
+  commandId: 'throw-item';
+  gameId: string;
+  tableId: string;
+  /** The server's `ThrowableItem` name, e.g. `TOMATO`. */
+  item: string;
+  targetUserId: string;
+}
+
 export interface PostBlindCommand {
   commandId: 'post-blind';
   gameId: string;
@@ -144,6 +163,8 @@ export type GameCommand =
   | PlayerActionCommand
   | PlayerIntentCommand
   | ShowCardsCommand
+  | SendEmoteCommand
+  | ThrowItemCommand
   | PostBlindCommand
   | GetGameStateCommand
   | GetProfilePicturesCommand

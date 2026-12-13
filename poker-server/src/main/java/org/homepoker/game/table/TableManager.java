@@ -4,14 +4,21 @@ import org.homepoker.game.GameContext;
 import org.homepoker.game.GameSettings;
 import org.homepoker.model.command.GameCommand;
 import org.homepoker.model.command.GetTableState;
+import org.homepoker.model.command.SendEmote;
+import org.homepoker.model.command.ThrowItem;
+import org.homepoker.model.event.table.ItemThrown;
+import org.homepoker.model.event.table.PlayerEmoted;
 import org.homepoker.model.event.user.TableSnapshot;
+import org.homepoker.lib.exception.ValidationException;
 import org.homepoker.lib.util.ListUtils;
 import org.homepoker.model.game.Game;
+import org.homepoker.model.game.Seat;
 import org.homepoker.model.game.Seat.SeatCard;
 import org.homepoker.model.game.Table;
 
 import org.jspecify.annotations.Nullable;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
@@ -26,6 +33,9 @@ public abstract class TableManager<T extends Game<T>> {
    * Stamps every {@link org.homepoker.model.event.TableEvent} at fan-out so clients can detect gaps.
    */
   private final AtomicLong tableStreamSeq = new AtomicLong(0);
+
+  /** When each player may next send an emote, and next throw each item. Not persisted. */
+  private final Cooldowns cooldowns = new Cooldowns();
 
   public TableManager(GameSettings gameSettings, Table table) {
     this.gameSettings = gameSettings;
@@ -61,10 +71,81 @@ public abstract class TableManager<T extends Game<T>> {
     switch (command) {
       case GetTableState c -> gameContext.queueEvent(new TableSnapshot(
           Instant.now(), c.user().id(), c.gameId(), sanitizeTable(table, c.user().id()), currentStreamSeq()));
+      case SendEmote c -> sendEmote(c, game, gameContext, Instant.now());
+      case ThrowItem c -> throwItem(c, game, gameContext, Instant.now());
       default ->
           // Allow the subclass to handle any commands that are specific to the game type.
           applySubcommand(command, game, gameContext);
     }
+  }
+
+  /**
+   * Relay an emote to the table. Allowed in every table status and hand phase: emotes are
+   * cosmetic and never touch the hand. Only a seated player can send one, and not more often
+   * than every {@link SendEmote#COOLDOWN_SECONDS} seconds.
+   */
+  private void sendEmote(SendEmote command, Game<T> game, GameContext gameContext, Instant now) {
+    String userId = command.user().id();
+    int seatPosition = seatPositionOf(userId);
+    if (seatPosition < 0) {
+      throw new ValidationException("You are not seated at this table.");
+    }
+    if (command.emote() == null) {
+      throw new ValidationException("Choose an emote to send.");
+    }
+    String key = "emote:" + userId;
+    if (!cooldowns.remaining(key, now).isZero()) {
+      throw new ValidationException("Wait a moment before sending another emote.");
+    }
+    cooldowns.start(key, now, Duration.ofSeconds(SendEmote.COOLDOWN_SECONDS));
+    gameContext.queueEvent(new PlayerEmoted(
+        now, 0L, game.id(), table.id(), seatPosition, userId, command.emote()));
+  }
+
+  /**
+   * Relay a thrown item to the table. Allowed in every table status and hand phase. The
+   * thrower and the target must both be seated here, and a player cannot throw the same item
+   * again for {@link ThrowItem#COOLDOWN_SECONDS} seconds; other items stay available.
+   */
+  private void throwItem(ThrowItem command, Game<T> game, GameContext gameContext, Instant now) {
+    String userId = command.user().id();
+    int seatPosition = seatPositionOf(userId);
+    if (seatPosition < 0) {
+      throw new ValidationException("You are not seated at this table.");
+    }
+    if (command.item() == null) {
+      throw new ValidationException("Choose something to throw.");
+    }
+    if (userId.equals(command.targetUserId())) {
+      throw new ValidationException("You cannot throw something at yourself.");
+    }
+    int targetSeatPosition = command.targetUserId() == null ? -1 : seatPositionOf(command.targetUserId());
+    if (targetSeatPosition < 0) {
+      throw new ValidationException("That player is not seated at this table.");
+    }
+    String key = "throw:" + userId + ":" + command.item();
+    Duration remaining = cooldowns.remaining(key, now);
+    if (!remaining.isZero()) {
+      long secondsLeft = Math.max(1, remaining.toSeconds());
+      throw new ValidationException(
+          "You can throw that again in " + secondsLeft + (secondsLeft == 1 ? " second." : " seconds."));
+    }
+    cooldowns.start(key, now, Duration.ofSeconds(ThrowItem.COOLDOWN_SECONDS));
+    gameContext.queueEvent(new ItemThrown(
+        now, 0L, game.id(), table.id(), seatPosition, userId, targetSeatPosition,
+        command.targetUserId(), command.item(), ThrowItem.COOLDOWN_SECONDS));
+  }
+
+  /** The 1-indexed seat the player sits in at this table, or -1 when they are not seated here. */
+  private int seatPositionOf(String userId) {
+    int size = table.seats().size();
+    for (int position = 1; position <= size; position++) {
+      Seat seat = table.seatAt(position);
+      if (seat.player() != null && userId.equals(seat.player().userId())) {
+        return position;
+      }
+    }
+    return -1;
   }
 
   /**
