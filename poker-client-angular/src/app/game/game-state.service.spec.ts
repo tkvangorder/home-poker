@@ -10,6 +10,7 @@ import { Table } from './game-models';
 import {
   AdminViewingReplayEvent,
   BlindPostedEvent,
+  CardsShownEvent,
   ClientGameMessage,
   GameEvent,
   HandStartedEvent,
@@ -397,6 +398,100 @@ describe('GameStateService', () => {
       );
       expect(winnerMsg).toBeDefined();
       expect(winnerMsg!.message).toContain('Pair of Aces');
+    });
+  });
+
+  describe('cards-shown', () => {
+    function cardsShown(seatPosition: number, userId: string, cards: CardsShownEvent['cards'],
+                        handDescription: string | null = null): CardsShownEvent {
+      return {
+        eventType: 'cards-shown',
+        timestamp: '2026-05-09T00:01:00Z',
+        gameId: GAME_ID,
+        tableId: TABLE_ID,
+        seatPosition,
+        userId,
+        cards,
+        handDescription,
+      };
+    }
+
+    function seatCards(position: number) {
+      let cards: unknown;
+      service.getTableState(TABLE_ID).subscribe((t) => (cards = t?.seatCards.get(position)));
+      return cards;
+    }
+
+    const ACE = { value: CardValue.ACE, suit: CardSuit.SPADE };
+    const KING = { value: CardValue.KING, suit: CardSuit.DIAMOND };
+
+    beforeEach(() => {
+      ws.events$.next(handStarted([seat(2, 'user-2', 95, 5), seat(3, 'user-3', 90, 10)]));
+      // We are seat 2; seat 3 was dealt in too.
+      ws.events$.next({
+        eventType: 'hole-cards-dealt',
+        timestamp: '2026-05-09T00:00:01Z',
+        gameId: GAME_ID,
+        tableId: TABLE_ID,
+        userId: 'user-2',
+        seatPosition: 2,
+        cards: [{ card: ACE, showCard: false }, { card: KING, showCard: false }],
+        seatsWithCards: [2, 3],
+      });
+    });
+
+    it('turns another seat\'s hand face up', () => {
+      ws.events$.next(cardsShown(3, 'user-3', [{ cardIndex: 0, card: ACE }, { cardIndex: 1, card: KING }], 'PAIR'));
+
+      expect(seatCards(3)).toEqual([{ card: ACE, showCard: true }, { card: KING, showCard: true }]);
+    });
+
+    it('turns over one card and leaves the other face down', () => {
+      ws.events$.next(cardsShown(3, 'user-3', [{ cardIndex: 1, card: KING }]));
+
+      const cards = seatCards(3) as Array<{ showCard: boolean }>;
+      expect(cards[0].showCard).toBe(false);
+      expect(cards[1]).toEqual({ card: KING, showCard: true });
+    });
+
+    it('marks our own card as shown to the table', () => {
+      ws.events$.next(cardsShown(2, 'user-2', [{ cardIndex: 0, card: ACE }]));
+
+      expect(seatCards(2)).toEqual([{ card: ACE, showCard: true }, { card: KING, showCard: false }]);
+    });
+
+    it('stays in the showdown while an all-in board is run out', () => {
+      ws.events$.next({
+        eventType: 'hand-phase-changed',
+        timestamp: '2026-05-09T00:01:00Z',
+        gameId: GAME_ID,
+        tableId: TABLE_ID,
+        oldPhase: 'PRE_FLOP_BETTING',
+        newPhase: 'SHOWDOWN',
+      } as GameEvent);
+      ws.events$.next({
+        eventType: 'community-cards-dealt',
+        timestamp: '2026-05-09T00:01:02Z',
+        gameId: GAME_ID,
+        tableId: TABLE_ID,
+        cards: [ACE],
+        phase: 'TURN',
+        allCommunityCards: [KING, KING, KING, ACE],
+      } as GameEvent);
+
+      let phase: unknown;
+      let board = 0;
+      service.getTableState(TABLE_ID).subscribe((t) => { phase = t?.phase; board = t?.communityCards.length ?? 0; });
+      expect(phase).toBe('SHOWDOWN');
+      expect(board).toBe(4);
+    });
+
+    it('logs what was shown', () => {
+      ws.events$.next(cardsShown(3, 'user-3', [{ cardIndex: 0, card: ACE }], 'PAIR'));
+
+      let messages: Array<ClientGameMessage | UserMessageEvent> = [];
+      service.getMessages().subscribe((m) => { messages = m; });
+      expect(messages.at(-1)?.message).toContain('shows A\u2660 (PAIR)');
     });
   });
 

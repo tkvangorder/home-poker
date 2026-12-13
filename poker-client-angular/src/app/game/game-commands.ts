@@ -105,6 +105,8 @@ export interface ShowCardsCommand {
   commandId: 'show-cards';
   gameId: string;
   tableId: string;
+  /** Which hole cards to show, in deal order (0 and/or 1). Omitted or empty shows both. */
+  cardIndexes?: number[];
 }
 
 export interface PostBlindCommand {

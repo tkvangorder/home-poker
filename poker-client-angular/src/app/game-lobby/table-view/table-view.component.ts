@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+import { Component, EventEmitter, Input, Output } from '@angular/core';
 
 import { PhaserTableComponent } from '../phaser-table/phaser-table.component';
 import { TableState, PlayerState } from '../../game/game-state.service';
@@ -17,6 +17,8 @@ export class TableViewComponent {
   @Input() players: PlayerState[] = [];
   @Input() gameStatus: GameStatus | null = null;
   @Input() currentUserId: string = '';
+  /** The player tapped hole cards to show them to the table: the card indexes (0 and/or 1). */
+  @Output() showCards = new EventEmitter<number[]>();
 
   get showOverlay(): boolean {
     return this.gameStatus === 'PAUSED' || this.gameStatus === 'BALANCING';

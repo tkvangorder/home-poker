@@ -828,6 +828,12 @@ class TexasHoldemTableManagerTest {
 
     private final List<PokerEvent> savedEvents = new ArrayList<>();
 
+    /** No pause between the steps of a showdown: it runs to the end in the tick that starts it. */
+    @Override
+    protected GameSettings initialGameSettings() {
+      return GameSettings.TEXAS_HOLDEM_SETTINGS.toBuilder().showdownRevealMilliseconds(0).build();
+    }
+
     TestableGameManager(CashGame game) {
       super(game, null, null);
       addGameListener(new GameListener() {

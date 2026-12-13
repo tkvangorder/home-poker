@@ -5,6 +5,8 @@ import {
   OnDestroy,
   SimpleChanges,
   Input,
+  Output,
+  EventEmitter,
   ViewChild,
   ElementRef,
   NgZone,
@@ -31,9 +33,15 @@ export class PhaserTableComponent implements AfterViewInit, OnChanges, OnDestroy
   @Input({ required: true }) tableState!: TableState;
   @Input({ required: true }) players!: PlayerState[];
   @Input() currentUserId: string = '';
+  /** The player tapped hole cards to show them to the table: the card indexes (0 and/or 1). */
+  @Output() showCards = new EventEmitter<number[]>();
 
   private game: Phaser.Game | null = null;
   private bridge = new PhaserBridgeService();
+  /** Phaser runs outside the zone; come back in before telling Angular. */
+  private readonly showCardsSubscription = this.bridge.showCards$.subscribe((cardIndexes) =>
+    this.ngZone.run(() => this.showCards.emit(cardIndexes)),
+  );
   private readonly pictureService = inject(UserPictureService);
   /** Amounts on the table follow the same dollars / blinds setting as the action panel. */
   private readonly settingsSubscription = inject(TableSettingsService).settings$.subscribe((settings) =>
@@ -97,6 +105,7 @@ export class PhaserTableComponent implements AfterViewInit, OnChanges, OnDestroy
       this.game = null;
     }
     this.settingsSubscription.unsubscribe();
+    this.showCardsSubscription.unsubscribe();
     for (const sub of this.pictureSubscriptions.values()) sub.unsubscribe();
     this.pictureSubscriptions.clear();
     this.bridge.destroy();

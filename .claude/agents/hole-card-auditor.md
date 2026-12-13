@@ -8,7 +8,7 @@ You audit the home-poker server for leakage of player hole cards and pending int
 
 ## The rule
 
-1. Table/seat state sent to a user must strip `cards` and `pendingIntent` from seats that do not belong to that user.
+1. Table/seat state sent to a user must strip `pendingIntent`, and every hole card that is not face up (`SeatCard.showCard`), from seats that do not belong to that user. A card is face up only when the showdown had to show that hand or its owner showed it with `ShowCards`; `CardsShown` is the one broadcast event allowed to carry hole cards, and only face-up ones.
 2. Broadcast events (not scoped to a single user) must never carry any player's hole cards.
 3. **Exception** — a server-side admin debug-view flag (default off) may permit admin users to receive all hole cards. When on, the server MUST emit a broadcast event warning every connected client that admins can see all cards.
 

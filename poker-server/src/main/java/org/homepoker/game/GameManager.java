@@ -114,7 +114,7 @@ public abstract class GameManager<T extends Game<T>> {
     this.userManager = userManager;
     this.securityUtilities = securityUtilities;
     // TODO, as we add other game types, we can switch on game.type() to determine which table manager to use.
-    this.gameSettings = GameSettings.TEXAS_HOLDEM_SETTINGS;
+    this.gameSettings = initialGameSettings();
 
     // The disconnect grace timer lives only in memory — after a server restart every
     // player gets a fresh window. (We never persist activeListenerCounts either, so on
@@ -370,6 +370,14 @@ public abstract class GameManager<T extends Game<T>> {
 
   protected GameSettings gameSettings() {
     return gameSettings;
+  }
+
+  /**
+   * The settings this game runs with. Called once, from the constructor, so an override must
+   * not depend on the subclass's own fields. Tests override it to take the timed pauses out.
+   */
+  protected GameSettings initialGameSettings() {
+    return GameSettings.TEXAS_HOLDEM_SETTINGS;
   }
 
   protected NavigableMap<String, TableManager<T>> tableManagers() {

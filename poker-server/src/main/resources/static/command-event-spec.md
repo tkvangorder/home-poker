@@ -314,16 +314,18 @@ Player pre-selects their action before their turn arrives. Auto-applied when val
 
 #### ShowCards
 
-Player reveals their hole cards during the HAND_COMPLETE review period.
+Player turns one or both of their own hole cards face up for the whole table once the hand is over. Any player holding cards may do this: a live hand the showdown did not have to show, a folded hand, or the winner of a hand that ended without a showdown. The server answers with a `CardsShown` table event; showing a card that is already face up does nothing.
 
-| Field     | Type   | Description       |
-|-----------|--------|-------------------|
-| `gameId`  | String | Target game ID    |
-| `tableId` | String | Target table ID   |
-| `user`    | User   | (server-injected) |
+| Field         | Type          | Description       |
+|---------------|---------------|-------------------|
+| `gameId`      | String        | Target game ID    |
+| `tableId`     | String        | Target table ID   |
+| `user`        | User          | (server-injected) |
+| `cardIndexes` | List<Integer> | Optional. Which hole cards to show, in deal order (`0` and/or `1`). Omitted, `null` or empty shows both. |
 
 **commandId:** `show-cards`
-**Accepted in phases:** HAND_COMPLETE (during review period)
+**Accepted in phases:** SHOWDOWN, HAND_COMPLETE (the showdown and the review period after it). A card newly shown during HAND_COMPLETE keeps the review period open for at least 6 more seconds.
+**Validation:** the player must be seated at the table and hold cards; every index must be `0` or `1`.
 
 ---
 
@@ -344,7 +346,7 @@ New arrival posts a blind to enter play immediately instead of waiting for their
 
 #### GetTableState
 
-Requests a snapshot of a specific table's state. The server responds with a `TableSnapshot` user event sent only to the requesting user. Hole cards and pending intents are stripped from all seats except the requesting user's.
+Requests a snapshot of a specific table's state. The server responds with a `TableSnapshot` user event sent only to the requesting user. Pending intents, and every hole card that has not been turned face up for the table, are stripped from all seats except the requesting user's.
 
 | Field     | Type   | Description       |
 |-----------|--------|-------------------|
@@ -561,7 +563,7 @@ The table's administrative status transitioned.
 
 #### HandPhaseChanged
 
-The table's hand phase transitioned. Emitted on every phase change (including transient phases like DEAL/FLOP/TURN/RIVER/SHOWDOWN/HAND_COMPLETE), so clients can drive UI state directly from this event.
+The table's hand phase transitioned. Emitted on every phase change (including transient phases like DEAL/FLOP/TURN/RIVER), so clients can drive UI state directly from this event.
 
 | Field            | Type      | Description                      |
 |------------------|-----------|----------------------------------|
@@ -779,9 +781,41 @@ All active players have acted; the betting round is finished. Includes a full pe
 
 ---
 
+#### CardsShown
+
+Hole cards were turned face up for the whole table. Emitted in two situations:
+
+- **At a showdown**, once per hand the server shows. The `SHOWDOWN` phase is paced by the server: starting at the small blind and going clockwise, each live hand is shown in turn, up to and including the last hand that wins a pot, with a pause (`showdownRevealMilliseconds`, 1.5 s) before each. `ShowdownResult` follows after one more pause. A live hand after the last winner is not shown: its player may muck it (do nothing) or show it.
+- **When betting ends with board cards still to come** (everyone left is all in, or only one player still has chips behind): every live hand is shown at once, clockwise from the small blind, as `SHOWDOWN` begins. `handDescription` is `null`. The remaining streets then arrive as `CommunityCardsDealt` events, one per pause, while the phase stays `SHOWDOWN`; then `ShowdownResult`. Two or more players who can still bet keep playing with hands hidden.
+- **When a player sends `ShowCards`**, at any time during `SHOWDOWN` or `HAND_COMPLETE`.
+
+A card its owner has not shown, and the showdown did not have to show, is never included.
+
+| Field             | Type            | Description                      |
+|-------------------|-----------------|----------------------------------|
+| `timestamp`       | Instant         | When the cards were shown        |
+| `sequenceNumber`  | long            | Per-table stream sequence number |
+| `gameId`          | String          | Game ID                          |
+| `tableId`         | String          | Table ID                         |
+| `seatPosition`    | int             | 1-indexed seat position of the player whose cards these are |
+| `userId`          | String          | That player's ID                 |
+| `cards`           | List<ShownCard> | Every card this seat has face up now, including any shown earlier in the hand |
+| `handDescription` | String          | Nullable. The player's best hand, when the showdown showed it on a complete board; `null` when the player showed cards by choice or the board is still being run out |
+
+**eventType:** `cards-shown`
+
+**ShownCard fields:**
+
+| Field       | Type | Description                                                      |
+|-------------|------|------------------------------------------------------------------|
+| `cardIndex` | int  | Which of the player's hole cards this is, in deal order (0 or 1) |
+| `card`      | Card | The card                                                         |
+
+---
+
 #### ShowdownResult
 
-Hand reached showdown; winners determined and pots awarded.
+Winners determined and pots awarded. At a showdown this comes after the `CardsShown` events for the hands that had to be shown, and the review period (`HAND_COMPLETE`) starts with it. It is also emitted, with no `CardsShown` before it, when a hand is won because everyone else folded.
 
 | Field            | Type             | Description                      |
 |------------------|------------------|----------------------------------|
@@ -808,8 +842,8 @@ Hand reached showdown; winners determined and pots awarded.
 | `seatPosition`    | int         | Winning player's 1-indexed seat position |
 | `userId`          | String      | Winning player's ID            |
 | `amount`          | int         | Chips awarded                  |
-| `handDescription` | String      | Winning hand (e.g., "Full House, Aces over Kings") |
-| `winningCards`    | List<Card>  | The concrete cards (value + suit) forming the winner's best five-card hand, so clients can highlight them. Empty when the pot was won without a showdown (e.g., everyone else folded). |
+| `handDescription` | String      | Winning hand (e.g., "Full House, Aces over Kings"). `"Last player standing"` when everyone else folded; `"Uncontested"` for a pot only one live hand was eligible for (an uncalled bet coming back, or a side pot the others folded out of). |
+| `winningCards`    | List<Card>  | The concrete cards (value + suit) forming the winner's best five-card hand, so clients can highlight them. Empty when the pot was won without a showdown (everyone else folded) or was uncontested: winning such a pot never reveals the player's cards. |
 
 ---
 
@@ -875,7 +909,7 @@ A snapshot of the current game state, sent in response to a `GetGameState` comma
 
 #### TableSnapshot
 
-A snapshot of a specific table's state, sent in response to a `GetTableState` command. Hole cards and pending intents are stripped from all seats except the requesting user's. Carries the resume-point for this table's stream.
+A snapshot of a specific table's state, sent in response to a `GetTableState` command. Pending intents, and every hole card that has not been turned face up for the table, are stripped from all seats except the requesting user's (see `Seat.cards`). Carries the resume-point for this table's stream.
 
 | Field       | Type    | Description                                                                                       |
 |-------------|---------|---------------------------------------------------------------------------------------------------|
@@ -952,7 +986,7 @@ Each entry in the table's `seats` list represents one seat position.
 |--------------------|----------------|----------|-------------------------------------------------------|
 | `status`           | Seat.Status    | No       | Current seat status                                   |
 | `player`           | Player         | Yes      | The player occupying this seat (null if empty)        |
-| `cards`            | List<SeatCard> | Yes      | Player's hole cards (stripped for other players)      |
+| `cards`            | List<SeatCard> | Yes      | Player's hole cards. For another player's seat only the cards turned face up for the table (`showCard = true`) are listed, so the list may hold one card; `null` when none is face up |
 | `action`           | PlayerAction   | Yes      | The player's last action in the current betting round |
 | `currentBetAmount` | int            | No       | Chips the player has bet in the current round         |
 | `isAllIn`          | boolean        | No       | Whether the player is all-in                          |

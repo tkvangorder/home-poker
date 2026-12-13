@@ -62,7 +62,7 @@ Rules:
 - **No `Thread.sleep`, Awaitility, or latches.** Needing one means you've left the deterministic path; stop and ask.
 - **Tick after submitting.** A command does nothing until `tick()`. Note that `StartGame` takes two ticks before cards are dealt: SEATING→ACTIVE, then deal.
 - **Assert on `fixture.savedEvents()`** (or `lastSavedEvent()`), not on internal queues.
-- **Hole-card invariant.** If the scenario sends seat/table data to a user (for example `GetTableState` → `TableSnapshot`), assert that seats the user doesn't own have `cards() == null` and `pendingIntent() == null`. If the admin debug-view flag is involved, also assert the broadcast warning was emitted.
+- **Hole-card invariant.** If the scenario sends seat/table data to a user (for example `GetTableState` → `TableSnapshot`), assert that seats the user doesn't own have `pendingIntent() == null` and no face-down card: `cards() == null` during play, and only `showCard` cards once hands are shown (see `ShowdownRevealTest`). If the admin debug-view flag is involved, also assert the broadcast warning was emitted.
 
 ## Step 4: Name and place the file
 

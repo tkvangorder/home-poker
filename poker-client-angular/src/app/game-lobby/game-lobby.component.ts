@@ -229,6 +229,16 @@ export class GameLobbyComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** Turn the chosen hole cards (0 and/or 1) face up for the whole table. */
+  sendShowCards(cardIndexes: number[], tableId: string): void {
+    this.webSocketService.sendCommand({
+      commandId: 'show-cards',
+      gameId: this.gameId,
+      tableId,
+      cardIndexes,
+    });
+  }
+
   leaveGame(): void {
     this.webSocketService.sendCommand({
       commandId: 'leave-game',

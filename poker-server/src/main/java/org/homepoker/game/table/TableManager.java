@@ -7,9 +7,13 @@ import org.homepoker.model.command.GetTableState;
 import org.homepoker.model.event.user.TableSnapshot;
 import org.homepoker.lib.util.ListUtils;
 import org.homepoker.model.game.Game;
+import org.homepoker.model.game.Seat.SeatCard;
 import org.homepoker.model.game.Table;
 
+import org.jspecify.annotations.Nullable;
+
 import java.time.Instant;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
 public abstract class TableManager<T extends Game<T>> {
@@ -80,14 +84,25 @@ public abstract class TableManager<T extends Game<T>> {
   }
 
   /**
-   * Creates a copy of the table with hole cards and pending intents stripped from all seats
-   * except the requesting user's.
+   * Creates a copy of the table as one user may see it. Their own seat is untouched. Every
+   * other seat loses its pending intent and every hole card that has not been turned face
+   * up ({@link SeatCard#showCard()}): a hidden card is dropped from the list, never blanked,
+   * and a seat with nothing face up has {@code cards == null}.
    */
-  private static Table sanitizeTable(Table table, String userId) {
+  static Table sanitizeTable(Table table, String userId) {
     return table.withSeats(ListUtils.map(table.seats(), seat ->
         seat.userLoginId() != null && userId.equals(seat.userLoginId())
             ? seat
-            : seat.withCards(null).withPendingIntent(null)
+            : seat.withCards(faceUpCards(seat.cards())).withPendingIntent(null)
     ));
+  }
+
+  @Nullable
+  private static List<SeatCard> faceUpCards(@Nullable List<SeatCard> cards) {
+    if (cards == null) {
+      return null;
+    }
+    List<SeatCard> faceUp = cards.stream().filter(SeatCard::showCard).toList();
+    return faceUp.isEmpty() ? null : faceUp;
   }
 }

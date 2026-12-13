@@ -748,6 +748,12 @@ public class GameManagerTest {
       });
     }
 
+    /** No pause between the steps of a showdown: it runs to the end in the tick that starts it. */
+    @Override
+    protected GameSettings initialGameSettings() {
+      return GameSettings.TEXAS_HOLDEM_SETTINGS.toBuilder().showdownRevealMilliseconds(0).build();
+    }
+
     @Override
     protected CashGame persistGameState(CashGame game) {
       // No-op for unit tests, just return the game as-is

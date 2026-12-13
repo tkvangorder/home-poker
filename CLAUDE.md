@@ -92,7 +92,7 @@ cd poker-client-angular && npm test         # same tests, direct
 
 ## Security-Critical Invariants
 
-**Never expose another player's hole cards or intents.** Table/seat state sent to a user must strip `cards` and `pendingIntent` from other players' seats (see `TableManager.sanitizeTable()`). Private per-player data must travel in a `UserEvent`. Any new event or DTO touching seat data must preserve this, and must come with a test that asserts it. The `hole-card-auditor` agent audits these paths.
+**Never expose another player's hole cards or intents.** Table/seat state sent to a user must strip `pendingIntent`, and every hole card that is not face up, from other players' seats (see `TableManager.sanitizeTable()`). A card is face up (`SeatCard.showCard`) only when the showdown had to show that hand or its owner chose to show that card; `CardsShown` is the one broadcast event that carries hole cards, and only those. Private per-player data must travel in a `UserEvent`. Any new event or DTO touching seat data must preserve this, and must come with a test that asserts it. The `hole-card-auditor` agent audits these paths.
 
 **Admin visibility must be announced.** Any feature that lets an admin see hidden cards must broadcast a warning to all connected clients. Today that means admin hand replay: viewing a hand from a game that isn't finished emits `AdminViewingReplay`.
 

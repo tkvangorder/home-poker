@@ -23,6 +23,11 @@ const WINNER_SCALE = 1.14;
 const CARD_FAN_DEG = 5;
 /** Share of the hole cards' height that shows above the nameplate. */
 const CARD_REVEAL = 0.74;
+/** How far (in card heights) the local player's card rises once they have shown it. */
+const TABLED_LIFT = 0.16;
+const SHOWDOWN_DIM_ALPHA = 0.5;
+/** A seat with cards face up is dimmed less, so the hand stays readable. */
+const SHOWDOWN_DIM_SHOWN_ALPHA = 0.82;
 
 export interface SeatSizing {
   plateWidth: number;
@@ -44,6 +49,10 @@ export interface SeatView {
   isLocalUser: boolean;
   /** Texture of the player's profile picture, or null to show their initial. */
   avatarKey: string | null;
+  /** Per hole card: has it been turned face up for the whole table? */
+  tabled: boolean[];
+  /** The local player may still show cards: draw the "Show cards?" prompt. */
+  canShow: boolean;
 }
 
 /** How to deal this seat's hole cards in: after `delayMs`, from an offset relative to the seat. */
@@ -72,6 +81,12 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
   private turnTag: Phaser.GameObjects.Container;
   private turnTagBg: Phaser.GameObjects.Graphics;
   private turnTagText: Phaser.GameObjects.Text;
+  private showTag: Phaser.GameObjects.Container;
+  private showTagBg: Phaser.GameObjects.Graphics;
+  private showTagText: Phaser.GameObjects.Text;
+  private showTagTween: Phaser.Tweens.Tween | null = null;
+  /** The prompt's rectangle in this container's coordinates, while it is on screen. */
+  private showTagBounds: Phaser.Geom.Rectangle | null = null;
 
   private emptyRing: Phaser.GameObjects.Graphics;
   private emptyPlus: Phaser.GameObjects.Text;
@@ -158,6 +173,16 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
     this.turnTag.setVisible(false);
     this.add(this.turnTag);
 
+    this.showTagBg = new Phaser.GameObjects.Graphics(scene);
+    this.showTagText = new Phaser.GameObjects.Text(scene, 0, 0, '', {
+      fontFamily: DISPLAY_FONT,
+      fontSize: '14px',
+      color: PALETTE_CSS.ink,
+    }).setOrigin(0.5);
+    this.showTag = new Phaser.GameObjects.Container(scene, 0, 0, [this.showTagBg, this.showTagText]);
+    this.showTag.setVisible(false);
+    this.add(this.showTag);
+
     this.emptyRing = new Phaser.GameObjects.Graphics(scene);
     this.add(this.emptyRing);
 
@@ -214,6 +239,32 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
   /** Centre of the hole cards in scene coordinates: where action callouts and winnings appear. */
   getCardsCentre(): { x: number; y: number } {
     return { x: this.x, y: this.y + this.cardsCentreY() * this.scaleY };
+  }
+
+  /**
+   * What a tap or click at this scene position asks to show: the index of the face-down
+   * (to the table) hole card under it, every such card when it lands on the "Show cards?"
+   * prompt, or null when it hits neither or there is nothing left to show.
+   */
+  showTargetAt(sceneX: number, sceneY: number): number[] | null {
+    const view = this.view;
+    if (!view || !view.canShow || !this.visible) return null;
+    const x = (sceneX - this.x) / this.scaleX;
+    const y = (sceneY - this.y) / this.scaleY;
+    const hidden = view.tabled.map((t, i) => (t ? -1 : i)).filter((i) => i >= 0);
+    if (this.showTagBounds?.contains(x, y)) return hidden.length > 0 ? hidden : null;
+
+    // The nameplate covers the bottom of the cards; a tap there is not on a card.
+    const plateTop = this.plateCentreY() - this.sizing.plateHeight / 2;
+    if (y > plateTop) return null;
+    const halfW = this.sizing.holeWidth / 2;
+    const halfH = this.cardHeight / 2;
+    const cards = [this.card1, this.card2];
+    for (const i of hidden) {
+      const card = cards[i];
+      if (card && Math.abs(x - card.x) <= halfW && Math.abs(y - card.y) <= halfH) return [i];
+    }
+    return null;
   }
 
   /** Mark the seat that is collecting the pot. Persists across re-renders. */
@@ -285,6 +336,7 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
     this.nameText.setVisible(false);
     this.stackText.setVisible(false);
     this.turnTag.setVisible(false);
+    this.hideShowTag();
     this.card1.hide();
     this.card2.hide();
     const r = this.sizing.emptySize / 2;
@@ -309,18 +361,28 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
 
     // Hole cards, fanned and tucked behind the plate. Folded hands are mucked,
     // except the local player's, which stay (faded) so they can see what they let go.
-    const showCards = view.cards != null && view.cards.length >= 2 && (!view.isFolded || view.isLocalUser);
+    // A folded player who turns a card over gets their cards back on the table.
+    const anyTabled = view.tabled.some((t) => t);
+    const showCards = view.cards != null && view.cards.length >= 2
+      && (!view.isFolded || view.isLocalUser || anyTabled);
     const cardY = this.cardsCentreY();
     const spread = s.holeWidth * 0.56;
+    // The local player's own cards are always face up to them, so a card they have shown
+    // to the table rises and gets an outline instead.
+    const tabledMine = [0, 1].map((i) => view.isLocalUser && !!view.tabled[i]);
+    const lift = this.cardHeight * TABLED_LIFT;
     this.card1.setCardSize(s.holeWidth);
     this.card2.setCardSize(s.holeWidth);
-    this.card1.setHome(-spread, cardY, -CARD_FAN_DEG);
-    this.card2.setHome(spread, cardY, CARD_FAN_DEG);
+    this.card1.setHome(-spread, cardY - (tabledMine[0] ? lift : 0), -CARD_FAN_DEG);
+    this.card2.setHome(spread, cardY - (tabledMine[1] ? lift : 0), CARD_FAN_DEG);
+    this.card1.setTabled(showCards && tabledMine[0]);
+    this.card2.setTabled(showCards && tabledMine[1]);
     if (showCards) {
       const cards = view.cards!;
       const deal = this.pendingDeal;
-      this.card1.setFolded(view.isFolded);
-      this.card2.setFolded(view.isFolded);
+      // A card shown to the table is meant to be read, folded hand or not.
+      this.card1.setFolded(view.isFolded && !view.tabled[0]);
+      this.card2.setFolded(view.isFolded && !view.tabled[1]);
       if (deal) {
         this.card1.dealIn(cards[0], deal.delayMs, deal.fromDx, deal.fromDy);
         this.card2.dealIn(cards[1], deal.delayMs + 90, deal.fromDx, deal.fromDy);
@@ -447,6 +509,41 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
       this.turnTag.setVisible(false);
     }
 
+    // "Show cards?" over the local player's hand once the hand is over. Tapping a card
+    // shows that card; tapping the prompt shows whatever is still face down.
+    if (view.canShow && showCards) {
+      const tagSize = Math.round(s.nameSize * 1.15);
+      this.showTagText.setFontSize(tagSize);
+      this.showTagText.setText(anyTabled ? 'Show the other?' : 'Show cards?');
+      const tw = this.showTagText.width + tagSize * 1.4;
+      const th = this.showTagText.height + tagSize * 0.35;
+      const tagY = cardY - this.cardHeight / 2 - (anyTabled ? lift : 0) - th / 2 - 5;
+      this.showTagBg.clear();
+      this.showTagBg.fillStyle(0x000000, 0.4);
+      this.showTagBg.fillRoundedRect(-tw / 2 + 1, -th / 2 + 2, tw, th, th / 2);
+      this.showTagBg.fillStyle(PALETTE.brassBright, 1);
+      this.showTagBg.fillRoundedRect(-tw / 2, -th / 2, tw, th, th / 2);
+      this.showTagBounds = new Phaser.Geom.Rectangle(-tw / 2, tagY - th / 2, tw, th);
+      if (!this.showTag.visible || this.showTag.getData('restY') !== tagY) {
+        this.stopShowTagTween();
+        this.showTag.setData('restY', tagY);
+        this.showTag.setPosition(0, tagY);
+        this.showTag.setVisible(true);
+        if (!this.reducedMotion) {
+          this.showTagTween = this.scene.tweens.add({
+            targets: this.showTag,
+            y: tagY - th * 0.18,
+            duration: 520,
+            yoyo: true,
+            repeat: -1,
+            ease: 'Sine.easeInOut',
+          });
+        }
+      }
+    } else {
+      this.hideShowTag();
+    }
+
     // Glow behind everything.
     if (this.winner || active) {
       this.glow.setVisible(true);
@@ -500,13 +597,18 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
 
   private applyAlpha(): void {
     const folded = this.view?.isFolded ?? false;
+    let alpha: number;
     if (this.winner) {
-      this.setAlpha(1);
+      alpha = 1;
     } else if (this.showdownDim) {
-      this.setAlpha(folded ? 0.35 : 0.5);
+      const shown = this.view?.tabled.some((t) => t) ?? false;
+      alpha = shown ? SHOWDOWN_DIM_SHOWN_ALPHA : folded ? 0.35 : SHOWDOWN_DIM_ALPHA;
     } else {
-      this.setAlpha(folded ? FOLDED_SEAT_ALPHA : 1);
+      alpha = folded ? FOLDED_SEAT_ALPHA : 1;
     }
+    // A seat that is being asked "Show cards?" must stay easy to see and tap.
+    if (this.view?.canShow) alpha = Math.max(alpha, SHOWDOWN_DIM_SHOWN_ALPHA);
+    this.setAlpha(alpha);
   }
 
   /** Start or stop the grow-and-pulse that marks the seat on the clock or the winner. */
@@ -541,6 +643,19 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
         repeat: -1,
         ease: 'Sine.easeInOut',
       });
+    }
+  }
+
+  private hideShowTag(): void {
+    this.stopShowTagTween();
+    this.showTag.setVisible(false);
+    this.showTagBounds = null;
+  }
+
+  private stopShowTagTween(): void {
+    if (this.showTagTween) {
+      this.showTagTween.stop();
+      this.showTagTween = null;
     }
   }
 
