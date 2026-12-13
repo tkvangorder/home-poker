@@ -31,6 +31,18 @@ function plainInfoMsg(message: string): ClientGameMessage {
   };
 }
 
+function chatMsg(senderId: string, senderName: string, message: string): ClientGameMessage {
+  return {
+    eventType: 'game-message',
+    timestamp: '2026-05-09T00:00:01Z',
+    gameId: 'g1',
+    message,
+    kind: 'chat',
+    senderId,
+    senderName,
+  };
+}
+
 describe('MessagesPanelComponent', () => {
   let fixture: ComponentFixture<MessagesPanelComponent>;
 
@@ -64,5 +76,68 @@ describe('MessagesPanelComponent', () => {
     const el = render([plainInfoMsg('Hand #1 started')]);
     expect(el.querySelector('.showdown-row')).toBeNull();
     expect(el.querySelector('.action-row')).toBeNull();
+  });
+
+  describe('chat', () => {
+    function type(el: HTMLElement, text: string): void {
+      const input = el.querySelector<HTMLInputElement>('.chat-form input')!;
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+
+    function submit(el: HTMLElement): void {
+      el.querySelector<HTMLFormElement>('.chat-form')!.dispatchEvent(new Event('submit'));
+      fixture.detectChanges();
+    }
+
+    it('renders a chat message with the name of the player who said it', () => {
+      const el = render([chatMsg('bob', 'Bob', 'nice hand')]);
+      const row = el.querySelector('.chat-row');
+      expect(row).not.toBeNull();
+      expect(row!.textContent).toContain('Bob:');
+      expect(row!.textContent).toContain('nice hand');
+    });
+
+    it('labels the local player\'s own messages "You"', () => {
+      fixture.componentInstance.currentUserId = 'alice';
+      const el = render([chatMsg('alice', 'Alice', 'hello')]);
+      expect(el.querySelector('.chat-row')!.textContent).toContain('You:');
+    });
+
+    it('shows markup in a message as text, never as HTML', () => {
+      const el = render([chatMsg('bob', 'Bob', '<img src=x onerror=alert(1)>')]);
+      const row = el.querySelector('.chat-row')!;
+      expect(row.querySelector('img')).toBeNull();
+      expect(row.textContent).toContain('<img src=x onerror=alert(1)>');
+    });
+
+    it('emits the trimmed text and clears the box on submit', async () => {
+      const sent: string[] = [];
+      fixture.componentInstance.sendChat.subscribe((m) => sent.push(m));
+      const el = render([]);
+      await fixture.whenStable();
+
+      type(el, '  good game  ');
+      submit(el);
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(sent).toEqual(['good game']);
+      expect(fixture.componentInstance.draft).toBe('');
+    });
+
+    it('sends nothing when the box is blank', async () => {
+      const sent: string[] = [];
+      fixture.componentInstance.sendChat.subscribe((m) => sent.push(m));
+      const el = render([]);
+      await fixture.whenStable();
+
+      type(el, '   ');
+      submit(el);
+
+      expect(sent).toEqual([]);
+      expect(el.querySelector<HTMLButtonElement>('.chat-form button')!.disabled).toBe(true);
+    });
   });
 });

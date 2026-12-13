@@ -154,8 +154,8 @@ export class PokerTableScene extends Phaser.Scene {
       this.renderState();
     });
 
-    // Once the hand is over the local player can tap their own cards (or the prompt
-    // over them) to show them to the table.
+    // Once the hand is over the local player can tap their own cards to show them to
+    // the table.
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       const target = this.showTargetAt(pointer.x, pointer.y);
       if (target) this.bridge.requestShowCards(target);

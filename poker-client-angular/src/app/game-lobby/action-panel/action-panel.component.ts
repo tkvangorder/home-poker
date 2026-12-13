@@ -11,7 +11,7 @@ import {
   inject,
 } from '@angular/core';
 
-import { PlayerAction } from '../../game/game-commands';
+import { MAX_CHAT_MESSAGE_LENGTH, PlayerAction } from '../../game/game-commands';
 import { TableState } from '../../game/game-state.service';
 import { TableSettingsService } from '../table-settings.service';
 import {
@@ -48,6 +48,10 @@ export class ActionPanelComponent implements OnChanges, OnDestroy {
   @Output() playerAction = new EventEmitter<PlayerAction>();
   /** The player asked to add chips to their stack (the "$" beside the settings). */
   @Output() addOn = new EventEmitter<void>();
+  /** What the player typed in the chat box to say to the game, trimmed and not empty. */
+  @Output() sendChat = new EventEmitter<string>();
+
+  readonly maxChatLength = MAX_CHAT_MESSAGE_LENGTH;
 
   /** The bet/raise-to amount that the Bet/Raise button will send, in cents. Always legal. */
   betAmount: number = 0;
@@ -338,6 +342,15 @@ export class ActionPanelComponent implements OnChanges, OnDestroy {
 
   setDisplay(display: AmountDisplay): void {
     this.updateSettings({ display });
+  }
+
+  /** Send what is in the chat box, and empty it for the next message. Works on any turn. */
+  sendChatFrom(input: HTMLInputElement, event?: Event): void {
+    event?.preventDefault();
+    const message = input.value.trim();
+    if (!message) return;
+    this.sendChat.emit(message);
+    input.value = '';
   }
 
   @HostListener('document:click', ['$event'])

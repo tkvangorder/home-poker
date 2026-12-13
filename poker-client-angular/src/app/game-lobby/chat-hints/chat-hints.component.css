@@ -1,0 +1,46 @@
+/* Chat hints along the top of the table. Card-room palette (see phaser-table/table-theme.ts),
+   whatever the app theme. Never in the way of a click: the table underneath stays usable. */
+.chat-hints {
+  position: absolute;
+  top: 0.5rem;
+  left: 0;
+  right: 0;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.75rem;
+  pointer-events: none;
+}
+
+.chat-hint {
+  max-width: min(30rem, 90%);
+  padding: 0.35rem 0.9rem;
+  border: 1px solid rgba(233, 196, 106, 0.55);
+  border-radius: 999px;
+  background: rgba(18, 11, 7, 0.88);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  color: #f6efe0;
+  font-size: 0.9rem;
+  line-height: 1.3;
+  /* A long message is cut to two lines; the messages panel has all of it. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  /* The duration is CHAT_HINT_MS in the component, which removes the hint when it ends. */
+  animation: chat-hint-fade 5s ease-in forwards;
+}
+
+.chat-hint__sender {
+  font-weight: 700;
+  color: #e9c46a;
+}
+
+@keyframes chat-hint-fade {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}

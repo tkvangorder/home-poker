@@ -265,6 +265,23 @@ Requests which uploaded file is the profile picture of each player in the game. 
 
 ---
 
+#### SendChatMessage
+
+Says something to everyone in the game. Chat is game-wide: there are no player-to-player or per-table messages.
+
+| Field     | Type   | Description                                                        |
+|-----------|--------|--------------------------------------------------------------------|
+| `gameId`  | String | Target game ID                                                     |
+| `user`    | User   | (server-injected)                                                  |
+| `message` | String | The text to send. Trimmed by the server; at most 500 characters.   |
+
+**commandId:** `send-chat-message`
+**Accepted in states:** Any
+**Rejected when:** the sender has not joined the game, or the trimmed message is empty or longer than 500 characters
+**Emits:** `ChatMessage`
+
+---
+
 ### Table-Level Commands
 
 Table-level commands target a specific table within a game. They implement `TableCommand` (which extends `GameCommand`) and include a `tableId` field. Commands are routed through either `TableManager.applyCommand()` (common) or a game-specific subclass like `TexasHoldemTableManager.applySubcommand()`.
@@ -395,6 +412,22 @@ Informational message broadcast to all game participants.
 | `message`        | String  | Message content             |
 
 **eventType:** `game-message`
+
+---
+
+#### ChatMessage
+
+Something a player said, broadcast to everyone in the game in response to `SendChatMessage`. The sender receives it too, which is how a client learns its message was accepted.
+
+| Field            | Type    | Description                                                         |
+|------------------|---------|---------------------------------------------------------------------|
+| `timestamp`      | Instant | When the message was accepted                                       |
+| `sequenceNumber` | long    | Game-stream sequence number                                         |
+| `gameId`         | String  | Game ID                                                             |
+| `userId`         | String  | Player who sent the message                                         |
+| `message`        | String  | The trimmed text. Player-typed and untrusted: render as plain text. |
+
+**eventType:** `chat-message`
 
 ---
 

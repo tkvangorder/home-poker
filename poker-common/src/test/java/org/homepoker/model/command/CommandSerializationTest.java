@@ -42,6 +42,20 @@ public class CommandSerializationTest {
   }
 
   @Test
+  void testSendChatMessageSerialization() {
+    SendChatMessage command = new SendChatMessage("gameId", TestUtils.testUser(), "nice hand");
+    String json = JsonUtils.toJson(command, objectMapper);
+    assertThat(json).contains("\"commandId\":\"send-chat-message\"").doesNotContain("user");
+    GameCommand deserialized = JsonUtils.jsonToObject(json, GameCommand.class, objectMapper);
+    assertThat(deserialized).isInstanceOf(SendChatMessage.class);
+    assert deserialized != null;
+    assertThat(deserialized.commandId()).isEqualTo("send-chat-message");
+    assertThat(deserialized.gameId()).isEqualTo("gameId");
+    assertThat(((SendChatMessage) deserialized).message()).isEqualTo("nice hand");
+    assertThat(deserialized.user()).isNull();
+  }
+
+  @Test
   void testGetGameStateSerialization() {
     GetGameState command = new GetGameState("gameId", TestUtils.testUser());
     String json = JsonUtils.toJson(command, objectMapper);

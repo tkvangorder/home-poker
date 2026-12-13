@@ -11,6 +11,7 @@ import {
   AdminViewingReplayEvent,
   BlindPostedEvent,
   CardsShownEvent,
+  ChatMessageEvent,
   ClientGameMessage,
   GameEvent,
   HandStartedEvent,
@@ -311,6 +312,27 @@ describe('GameStateService', () => {
       const s = getSeat(2)!;
       expect(s.chipCount).toBe(95);
       expect(s.currentBetAmount).toBe(5);
+    });
+  });
+
+  describe('chat-message', () => {
+    it('appends a chat message with the sender and the server timestamp', () => {
+      ws.events$.next({
+        eventType: 'chat-message',
+        timestamp: '2026-12-12T00:00:01Z',
+        gameId: GAME_ID,
+        userId: 'user-2',
+        message: 'nice hand',
+      } satisfies ChatMessageEvent);
+
+      let messages: Array<ClientGameMessage | UserMessageEvent> = [];
+      service.getMessages().subscribe((m) => { messages = m; });
+      const last = messages.at(-1) as ClientGameMessage;
+      expect(last.kind).toBe('chat');
+      expect(last.senderId).toBe('user-2');
+      expect(last.senderName).toBe('user-2');
+      expect(last.message).toBe('nice hand');
+      expect(last.timestamp).toBe('2026-12-12T00:00:01Z');
     });
   });
 

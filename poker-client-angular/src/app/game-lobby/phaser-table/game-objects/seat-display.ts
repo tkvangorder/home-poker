@@ -51,7 +51,7 @@ export interface SeatView {
   avatarKey: string | null;
   /** Per hole card: has it been turned face up for the whole table? */
   tabled: boolean[];
-  /** The local player may still show cards: draw the "Show cards?" prompt. */
+  /** The local player may still show cards, by tapping them. */
   canShow: boolean;
 }
 
@@ -81,12 +81,6 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
   private turnTag: Phaser.GameObjects.Container;
   private turnTagBg: Phaser.GameObjects.Graphics;
   private turnTagText: Phaser.GameObjects.Text;
-  private showTag: Phaser.GameObjects.Container;
-  private showTagBg: Phaser.GameObjects.Graphics;
-  private showTagText: Phaser.GameObjects.Text;
-  private showTagTween: Phaser.Tweens.Tween | null = null;
-  /** The prompt's rectangle in this container's coordinates, while it is on screen. */
-  private showTagBounds: Phaser.Geom.Rectangle | null = null;
 
   private emptyRing: Phaser.GameObjects.Graphics;
   private emptyPlus: Phaser.GameObjects.Text;
@@ -173,16 +167,6 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
     this.turnTag.setVisible(false);
     this.add(this.turnTag);
 
-    this.showTagBg = new Phaser.GameObjects.Graphics(scene);
-    this.showTagText = new Phaser.GameObjects.Text(scene, 0, 0, '', {
-      fontFamily: DISPLAY_FONT,
-      fontSize: '14px',
-      color: PALETTE_CSS.ink,
-    }).setOrigin(0.5);
-    this.showTag = new Phaser.GameObjects.Container(scene, 0, 0, [this.showTagBg, this.showTagText]);
-    this.showTag.setVisible(false);
-    this.add(this.showTag);
-
     this.emptyRing = new Phaser.GameObjects.Graphics(scene);
     this.add(this.emptyRing);
 
@@ -243,8 +227,8 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
 
   /**
    * What a tap or click at this scene position asks to show: the index of the face-down
-   * (to the table) hole card under it, every such card when it lands on the "Show cards?"
-   * prompt, or null when it hits neither or there is nothing left to show.
+   * (to the table) hole card under it, or null when it is not on such a card or there is
+   * nothing left to show. There is no prompt: the pointer cursor is the only cue.
    */
   showTargetAt(sceneX: number, sceneY: number): number[] | null {
     const view = this.view;
@@ -252,7 +236,6 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
     const x = (sceneX - this.x) / this.scaleX;
     const y = (sceneY - this.y) / this.scaleY;
     const hidden = view.tabled.map((t, i) => (t ? -1 : i)).filter((i) => i >= 0);
-    if (this.showTagBounds?.contains(x, y)) return hidden.length > 0 ? hidden : null;
 
     // The nameplate covers the bottom of the cards; a tap there is not on a card.
     const plateTop = this.plateCentreY() - this.sizing.plateHeight / 2;
@@ -336,7 +319,6 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
     this.nameText.setVisible(false);
     this.stackText.setVisible(false);
     this.turnTag.setVisible(false);
-    this.hideShowTag();
     this.card1.hide();
     this.card2.hide();
     const r = this.sizing.emptySize / 2;
@@ -509,41 +491,6 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
       this.turnTag.setVisible(false);
     }
 
-    // "Show cards?" over the local player's hand once the hand is over. Tapping a card
-    // shows that card; tapping the prompt shows whatever is still face down.
-    if (view.canShow && showCards) {
-      const tagSize = Math.round(s.nameSize * 1.15);
-      this.showTagText.setFontSize(tagSize);
-      this.showTagText.setText(anyTabled ? 'Show the other?' : 'Show cards?');
-      const tw = this.showTagText.width + tagSize * 1.4;
-      const th = this.showTagText.height + tagSize * 0.35;
-      const tagY = cardY - this.cardHeight / 2 - (anyTabled ? lift : 0) - th / 2 - 5;
-      this.showTagBg.clear();
-      this.showTagBg.fillStyle(0x000000, 0.4);
-      this.showTagBg.fillRoundedRect(-tw / 2 + 1, -th / 2 + 2, tw, th, th / 2);
-      this.showTagBg.fillStyle(PALETTE.brassBright, 1);
-      this.showTagBg.fillRoundedRect(-tw / 2, -th / 2, tw, th, th / 2);
-      this.showTagBounds = new Phaser.Geom.Rectangle(-tw / 2, tagY - th / 2, tw, th);
-      if (!this.showTag.visible || this.showTag.getData('restY') !== tagY) {
-        this.stopShowTagTween();
-        this.showTag.setData('restY', tagY);
-        this.showTag.setPosition(0, tagY);
-        this.showTag.setVisible(true);
-        if (!this.reducedMotion) {
-          this.showTagTween = this.scene.tweens.add({
-            targets: this.showTag,
-            y: tagY - th * 0.18,
-            duration: 520,
-            yoyo: true,
-            repeat: -1,
-            ease: 'Sine.easeInOut',
-          });
-        }
-      }
-    } else {
-      this.hideShowTag();
-    }
-
     // Glow behind everything.
     if (this.winner || active) {
       this.glow.setVisible(true);
@@ -606,7 +553,7 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
     } else {
       alpha = folded ? FOLDED_SEAT_ALPHA : 1;
     }
-    // A seat that is being asked "Show cards?" must stay easy to see and tap.
+    // A seat whose cards can still be shown must stay easy to see and tap.
     if (this.view?.canShow) alpha = Math.max(alpha, SHOWDOWN_DIM_SHOWN_ALPHA);
     this.setAlpha(alpha);
   }
@@ -643,19 +590,6 @@ export class SeatDisplay extends Phaser.GameObjects.Container {
         repeat: -1,
         ease: 'Sine.easeInOut',
       });
-    }
-  }
-
-  private hideShowTag(): void {
-    this.stopShowTagTween();
-    this.showTag.setVisible(false);
-    this.showTagBounds = null;
-  }
-
-  private stopShowTagTween(): void {
-    if (this.showTagTween) {
-      this.showTagTween.stop();
-      this.showTagTween = null;
     }
   }
 

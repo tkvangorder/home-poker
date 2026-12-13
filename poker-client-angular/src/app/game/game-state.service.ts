@@ -386,6 +386,20 @@ export class GameStateService implements OnDestroy {
         state.messages = [...state.messages, event];
         break;
 
+      case 'chat-message': {
+        const chatMsg: ClientGameMessage = {
+          eventType: 'game-message',
+          timestamp: event.timestamp,
+          gameId: event.gameId,
+          message: event.message,
+          kind: 'chat',
+          senderId: event.userId,
+          senderName: this.getDisplayName(event.userId),
+        };
+        state.messages = [...state.messages, chatMsg];
+        break;
+      }
+
       case 'user-message':
         state.messages = [...state.messages, event];
         if (event.severity === 'ERROR' || event.severity === 'WARNING') {
