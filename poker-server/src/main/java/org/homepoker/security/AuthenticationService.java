@@ -19,17 +19,26 @@ public class AuthenticationService {
   private final PokerSecurityProperties securityProperties;
   private final AuthenticationManager authenticationManager;
   private final JwtTokenService jwtTokenService;
+  private final AuthenticationRateLimiter rateLimiter;
 
-  public AuthenticationService(UserManager userManager, PokerSecurityProperties securityProperties, AuthenticationManager authenticationManager, JwtTokenService jwtTokenService) {
+  public AuthenticationService(UserManager userManager, PokerSecurityProperties securityProperties, AuthenticationManager authenticationManager, JwtTokenService jwtTokenService,
+      AuthenticationRateLimiter rateLimiter) {
     this.userManager = userManager;
     this.securityProperties = securityProperties;
     this.authenticationManager = authenticationManager;
     this.jwtTokenService = jwtTokenService;
+    this.rateLimiter = rateLimiter;
   }
 
-  public AuthenticationResponse login(UserLogin userLogin) {
+  /**
+   * @param userLogin     The login ID and password.
+   * @param clientAddress The address the request came from, for rate limiting.
+   */
+  public AuthenticationResponse login(UserLogin userLogin, String clientAddress) {
+    rateLimiter.beforeLogin(clientAddress, userLogin.loginId());
     // Login is implemented via Spring Security's authentication manager.
     authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(userLogin.loginId(), userLogin.password()));
+    rateLimiter.loginSucceeded(userLogin.loginId());
     User user = userManager.getUser(userLogin.loginId());
     // If we get here, we have successfully authenticated and generate a new token for the user.
     return new AuthenticationResponse(jwtTokenService.generateToken(user), user);
@@ -39,9 +48,11 @@ public class AuthenticationService {
    * This method registers a new user if the server passcode matches that of the configured passcode.
    *
    * @param userRequest The user to register
+   * @param clientAddress The address the request came from, for rate limiting.
    * @return The authentication response that included a new token to represent the user.
    */
-  public AuthenticationResponse registerUser(RegisterUserRequest userRequest) {
+  public AuthenticationResponse registerUser(RegisterUserRequest userRequest, String clientAddress) {
+    rateLimiter.beforeRegistration(clientAddress);
     if (!securityProperties.getPasscode().equals(userRequest.serverPasscode())) {
       throw new SecurityException("Access Denied");
     }

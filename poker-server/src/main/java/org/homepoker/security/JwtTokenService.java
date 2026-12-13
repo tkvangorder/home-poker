@@ -4,9 +4,11 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+import lombok.extern.slf4j.Slf4j;
 import org.homepoker.model.user.User;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import javax.crypto.SecretKey;
 import java.time.Duration;
@@ -15,6 +17,7 @@ import java.util.Date;
 /**
  * A service to generate and validate JWT tokens. This service uses the JJWT library to generate and validate tokens.
  */
+@Slf4j
 @Service
 public class JwtTokenService {
 
@@ -26,8 +29,12 @@ public class JwtTokenService {
     expiration = securityProperties.getJwtExpiration() == null ? Duration.ofHours(4) : securityProperties.getJwtExpiration();
     // If the verification key is not set via properties, default to an in-memory, transient key. This will not
     // survive a server restart and any tokens generated with this key will be invalid after a restart.
-    verificationKey = securityProperties.getJwtVerificationKey() == null ?
-        Jwts.SIG.HS256.key().build() : getKey(securityProperties.getJwtVerificationKey());
+    if (StringUtils.hasText(securityProperties.getJwtVerificationKey())) {
+      verificationKey = getKey(securityProperties.getJwtVerificationKey());
+    } else {
+      log.warn("No JWT key is set, so everyone will be signed out when the server restarts. Set POKER_SECURITY_JWTVERIFICATIONKEY to keep them signed in.");
+      verificationKey = Jwts.SIG.HS256.key().build();
+    }
   }
 
   /**

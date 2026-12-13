@@ -4,6 +4,7 @@ import org.homepoker.game.cash.CashGameService;
 import org.homepoker.model.command.GameCommand;
 import org.homepoker.model.event.PokerEvent;
 import org.homepoker.security.JwtTokenService;
+import org.homepoker.security.PokerSecurityProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -21,19 +22,22 @@ public class WebSocketConfiguration implements WebSocketConfigurer {
   private final CashGameService cashGameService;
   private final JwtTokenService jwtTokenService;
   private final UserDetailsService userDetailsService;
+  private final PokerSecurityProperties securityProperties;
 
   public WebSocketConfiguration(CashGameService cashGameService, JwtTokenService jwtTokenService,
-      UserDetailsService userDetailsService) {
+      UserDetailsService userDetailsService, PokerSecurityProperties securityProperties) {
     this.cashGameService = cashGameService;
     this.jwtTokenService = jwtTokenService;
     this.userDetailsService = userDetailsService;
+    this.securityProperties = securityProperties;
   }
 
   @Override
   public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
     registry.addHandler(pokerWebSocketHandler(), "/ws/games/{gameId}")
         .addInterceptors(jwtHandshakeInterceptor())
-        .setAllowedOriginPatterns("*");
+        // Pages from this server are always allowed; these are any others.
+        .setAllowedOrigins(securityProperties.getAllowedOrigins().toArray(String[]::new));
   }
 
   @Bean

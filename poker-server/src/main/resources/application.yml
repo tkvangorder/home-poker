@@ -12,4 +12,21 @@ poker:
 
     # The expiration time for issued JWT tokens
     jwt-expiration: 10h
+  recording:
+    # Recorded hands are deleted after this long, and can then no longer be replayed.
+    retention: 90d
+server:
+  tomcat:
+    remoteip:
+      # Behind Cloudflare Tunnel every request comes from the tunnel; these headers carry the visitor's own address and
+      # scheme. Tomcat only believes them from a private address, so a visitor who reaches the server directly cannot
+      # fake them.
+      remote-ip-header: CF-Connecting-IP
+      protocol-header: X-Forwarded-Proto
+# The API docs are for development; the "local" profile turns them on.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
 

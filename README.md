@@ -37,6 +37,21 @@ are public.
 | `POKER_SECURITY_ADMINUSERS` | Login IDs that are admins, separated by commas                       |
 | `POKER_SECURITY_PASSCODE`   | The passcode a person must give to register; use a long random value |
 
+These are optional:
+
+| Variable                          | Meaning                                                                                   |
+|-----------------------------------|-------------------------------------------------------------------------------------------|
+| `POKER_SECURITY_JWTVERIFICATIONKEY` | The key that signs login tokens. Without it, every restart signs everyone out           |
+| `POKER_RECORDING_RETENTION`       | How long recorded hands are kept for replay, e.g. `30d`. The default is `90d`             |
+| `POKER_SECURITY_ALLOWEDORIGINS`   | Other sites whose pages may open a game WebSocket. The server's own pages always may      |
+
+Generate the key with `openssl rand -base64 32` and keep it as safe as the passcode: anyone who has it can sign in as any
+user, including an admin. To change it, set a new value and restart the server. That signs everyone out, so it is also
+what to do if the key leaks.
+
+Login and registration limits are kept per visitor address. Behind Cloudflare Tunnel that address comes from the
+`CF-Connecting-IP` header, which is trusted only when the request reaches the server from a private address.
+
 **Register the admin accounts yourself before sharing the passcode.** Whoever registers an admin login ID first becomes
 that admin. The role is given at registration and stored with the user, so changing the list later does not change
 accounts that already exist.
@@ -48,8 +63,8 @@ accounts that already exist.
 ## REST Clients!
 
 The server is designed to be client-agnostic. You can use any REST client to interact with the REST endpoints to
-register users and manage games. The server publishes swagger documentation for the REST endpoints at
-`http://localhost:8080/swagger-ui/index.html`.
+register users and manage games. Under the `local` profile the server publishes
+swagger documentation for the REST endpoints at `http://localhost:8080/swagger-ui/index.html`.
 
 ## WebSocket Client interactions
 

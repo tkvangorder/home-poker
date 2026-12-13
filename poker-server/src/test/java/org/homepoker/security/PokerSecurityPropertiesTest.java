@@ -41,6 +41,14 @@ class PokerSecurityPropertiesTest {
   }
 
   @Test
+  void theJwtKeyIsReadFromTheEnvironment() {
+    withEnvironment(Map.of("POKER_SECURITY_ADMINUSERS", "alice", "POKER_SECURITY_PASSCODE", "secret",
+        "POKER_SECURITY_JWTVERIFICATIONKEY", "a-key"))
+        .run(context -> assertThat(context.getBean(PokerSecurityProperties.class).getJwtVerificationKey())
+            .isEqualTo("a-key"));
+  }
+
+  @Test
   void theLocalProfileSuppliesDevelopmentDefaults() {
     withEnvironment(Map.of()).withPropertyValues("spring.profiles.active=local").run(context -> {
       PokerSecurityProperties properties = context.getBean(PokerSecurityProperties.class);

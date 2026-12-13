@@ -12,6 +12,6 @@ public class TestUtils {
       adminUsers = new String[]{"admin"};
     }
     return new SecurityUtilities(new PokerSecurityProperties(Arrays.asList(adminUsers), "1234",
-        null, null));
+        null, null, null));
   }
 }

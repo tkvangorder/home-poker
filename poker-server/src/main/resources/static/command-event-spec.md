@@ -71,9 +71,22 @@ The browser WebSocket API does not support custom headers, so the JWT token is p
    - Extracts the `token` query parameter
    - Validates the JWT and resolves the authenticated user
    - Extracts the `gameId` from the URL path
-   - Rejects the connection (HTTP 403) if the token is missing, invalid, or expired
+   - Rejects the connection if the token is missing, invalid, or expired
+   - Rejects the connection (HTTP 403) if it comes from a web page on another site. Clients that are not browsers send no `Origin` header and are not affected.
 
 Once connected, the authenticated user identity is stored in the WebSocket session and automatically injected into all subsequent commands — clients never need to include user information in command payloads.
+
+### Limits
+
+The server closes the socket when a client goes over one of these. They are well above what normal play needs.
+
+| Limit | Value | Close code |
+|-------|-------|------------|
+| Message length | 8 KB | 1009 |
+| Messages per user, over all their sockets | 40 at once, then 10 per second. Connecting counts as one. | 1008 |
+| Open sockets per user, over all games | 5. Opening another closes the **oldest**. | 1008 |
+
+A client should not reconnect automatically after a 1008 close.
 
 ### JavaScript Example
 
@@ -1228,7 +1241,7 @@ The things a player can throw with `ThrowItem`. The wire format is the enum name
 
 #### SystemError
 
-Internal server error. Not normally sent to clients; used for logging/monitoring.
+An unexpected error in the server while it handled a command. Sent only to the user who sent the command. The cause is in the server log and is never sent.
 
 | Field       | Type             | Description                  |
 |-------------|------------------|------------------------------|
@@ -1236,6 +1249,6 @@ Internal server error. Not normally sent to clients; used for logging/monitoring
 | `gameId`    | String?          | Game ID (if applicable)      |
 | `userId`    | String?          | User ID (if applicable)      |
 | `tableId`   | String?          | Table ID (if applicable)     |
-| `exception` | RuntimeException | The exception that occurred  |
+| `message`   | String           | A generic message            |
 
 **eventType:** `system-error`
