@@ -115,6 +115,28 @@ export interface PlayerMovedTablesEvent {
   toTableId: string;
 }
 
+/** A player is gone from the game and from their seat (mid-hand: once the hand is complete). */
+export interface PlayerLeftEvent {
+  eventType: 'player-left';
+  timestamp: string;
+  gameId: string;
+  userId: string;
+  tableId: string | null;
+  seatPosition: number | null;
+}
+
+/**
+ * A seated player was marked away (their action timer ran out) or came back. An away player
+ * gets a short timer, and after more timeouts is folded as soon as the action reaches them.
+ */
+export interface PlayerAwayChangedEvent {
+  eventType: 'player-away-changed';
+  timestamp: string;
+  gameId: string;
+  userId: string;
+  away: boolean;
+}
+
 export interface PlayerDisconnectedEvent {
   eventType: 'player-disconnected';
   timestamp: string;
@@ -424,6 +446,8 @@ export type GameEvent =
   | PlayerUnseatedEvent
   | PlayerBuyInEvent
   | PlayerMovedTablesEvent
+  | PlayerLeftEvent
+  | PlayerAwayChangedEvent
   | PlayerDisconnectedEvent
   | PlayerReconnectedEvent
   | AdminViewingReplayEvent

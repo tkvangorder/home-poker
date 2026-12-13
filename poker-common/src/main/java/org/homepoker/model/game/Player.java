@@ -17,7 +17,6 @@ import java.time.Instant;
  * @author tyler.vangorder
  */
 @Data
-@Builder
 @Accessors(fluent = true)
 public final class Player {
   /**
@@ -43,6 +42,15 @@ public final class Player {
   private String tableId;
 
   /**
+   * How many times in a row this player has let the action timer run out while
+   * {@link PlayerStatus#AWAY}. Reset to zero when they come back. At the game's limit the
+   * player is acted for as soon as the action reaches them, with no timer: checked if
+   * the check is free, folded otherwise.
+   */
+  @JsonProperty
+  private int awayTimeouts;
+
+  /**
    * When the last active WebSocket listener for this player went away. {@code null} when
    * the player is connected. Set on the 1→0 ref-count transition in
    * {@code GameManager.handlePlayerDisconnected}; cleared on the 0→1 transition in
@@ -53,6 +61,27 @@ public final class Player {
   @Nullable
   @JsonIgnore
   private Instant disconnectedAt;
+
+  /**
+   * The one constructor, used by the builder and by the database mapping when a stored game
+   * is loaded. {@code awayTimeouts} was added after games had been stored, so a document
+   * written before then has no value for it: it is taken as {@code Integer} here, because a
+   * missing value for a primitive parameter fails the load, and with it server startup.
+   * Give any field added later a nullable parameter with a default in the same way.
+   */
+  @Builder
+  Player(User user, PlayerStatus status, int chipCount, int buyInTotal, int reBuys, int addOns,
+         @Nullable String tableId, @Nullable Integer awayTimeouts, @Nullable Instant disconnectedAt) {
+    this.user = user;
+    this.status = status;
+    this.chipCount = chipCount;
+    this.buyInTotal = buyInTotal;
+    this.reBuys = reBuys;
+    this.addOns = addOns;
+    this.tableId = tableId;
+    this.awayTimeouts = awayTimeouts == null ? 0 : awayTimeouts;
+    this.disconnectedAt = disconnectedAt;
+  }
 
   public String userId() {
     return user.id();

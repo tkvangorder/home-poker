@@ -529,7 +529,9 @@ public class GameManagerTest {
     manager.processGameTick();
 
     Player rejoinedPlayer = manager.getGame().players().get(playerUser.id());
-    assertThat(rejoinedPlayer.status()).isEqualTo(PlayerStatus.AWAY);
+    // They still have chips, so they are seated again and play on: not AWAY, which for a
+    // seated player means the short action timer.
+    assertThat(rejoinedPlayer.status()).isEqualTo(PlayerStatus.ACTIVE);
     assertThat(rejoinedPlayer.tableId()).isNotNull();
   }
 

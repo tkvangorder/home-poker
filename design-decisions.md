@@ -43,10 +43,24 @@ This document was distilled from the original per-feature specs and plans (remov
 - **Eviction reuses `removePlayerFromGame()`**, the same path as `LeaveGame`, so the two cannot drift.
   - A player in a hand is marked OUT and keeps the seat until the hand ends.
   - Otherwise the seat is vacated immediately.
-  - Only a `GameMessage` is emitted; there is no dedicated "evicted" event.
+  - A `GameMessage` is emitted, and `PlayerLeft` when the seat is freed; there is no dedicated "evicted" event.
 - **The timer is in-memory only.** The `GameManager` constructor clears every `disconnectedAt` on load, since listener ref counts aren't persisted either, so everyone gets a fresh window after a restart.
 - **`refreshDisconnectGraceTimestamps()`** resets pending stamps when the game enters ACTIVE (start or resume). Otherwise time spent while the sweep was off would evict someone on the very first tick.
 - **No `Clock` abstraction.** Tests set `disconnectedAt` in the past (`DisconnectGraceEvictionTest`).
+
+### Players the table does not wait for
+
+Nobody at the table should sit through a full action timer for someone who is not there.
+
+- **Leaving folds on your turn, not before.** `LeaveGame` (and disconnect eviction) marks the player OUT. The table folds an OUT player's hand when the action reaches them, at once if it is already on them. Folding out of turn would give the players still to act information they should not have.
+- **A timeout marks the player away.** The first time the action timer runs out, `Player.status` becomes AWAY (`PlayerAwayChanged`). An away player is still dealt in and still posts blinds, but gets `awayActionTimeSeconds` (5s) instead of `actionTimeSeconds` (30s). A timeout still checks when the check is free.
+- **Two more timeouts (three in all) and there is no timer.** `Player.awayTimeouts` counts timeouts in a row while away. At `awayTimeoutLimit` (2) the table acts for the player the moment the action reaches them: a check when it is free, a fold when they would have to put chips in. (A player who has left is always folded.) Both values are code constants in `GameSettings`.
+- **One place decides.** `TexasHoldemTableManager.actForAbsentPlayerOnAction()` runs whenever the action moves and at the top of every betting tick. It never folds the last live hand: that player wins the pot.
+- **Coming back takes an act of the player**: an action, an intent, a buy-in or `ImBack` (the client's "I'm back" button). A reconnect alone does not count, since a browser tab can reconnect with nobody in front of it.
+- **AWAY has two meanings**, told apart by the seat: without one, the player has joined and not bought in. A player who rejoins with chips is therefore set ACTIVE, not AWAY.
+- **"In a hand" is decided by the table's phase.** Seats stay ACTIVE between hands, so `removePlayerFromGame()` treats a seat as in a hand only when the phase is past PREDEAL. A leaver between hands is unseated at once; the deal also clears any OUT player first, so one is never dealt in.
+- **`PlayerLeft`** tells clients the seat is free. Mid-hand it comes after `HandComplete`.
+- Tests: `AwayAndLeavingPlayersTest`.
 
 ### Event store and admin hand replay
 

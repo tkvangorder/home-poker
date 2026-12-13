@@ -57,8 +57,10 @@ public class CashGameManager extends GameManager<CashGame> {
     Player player = game.players().get(joinGame.user().id());
     if (player != null) {
       if (player.status() == PlayerStatus.OUT) {
-        // Player is rejoining after previously leaving
-        player.status(PlayerStatus.AWAY);
+        // Player is rejoining after previously leaving. With chips they play on as before;
+        // without, they are idle until they buy in.
+        player.status(player.chipCount() > 0 ? PlayerStatus.ACTIVE : PlayerStatus.AWAY);
+        player.awayTimeouts(0);
       }
       // Otherwise the player is already in the game — allow them to rejoin (reconnect)
     } else {

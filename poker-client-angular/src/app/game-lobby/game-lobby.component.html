@@ -280,6 +280,16 @@
     </div>
   }
 
+  <!-- ==================== MARKED AWAY ==================== -->
+  @if (myAway$ | async) {
+    <div class="toast toast-top toast-center z-40">
+      <div class="alert alert-warning shadow-lg">
+        <span>You were marked away after your time ran out. You get less time to act, and your hands will be folded if it keeps happening.</span>
+        <button class="btn btn-sm btn-primary" (click)="imBack()">I'm back</button>
+      </div>
+    </div>
+  }
+
   <!-- ==================== BUY-IN DECISION ==================== -->
   @if (buyInPrompt$ | async; as prompt) {
     @if (prompt !== 'none' && !buyInDismissed) {

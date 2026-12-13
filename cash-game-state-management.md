@@ -575,8 +575,9 @@ read and answered. Each player has two cards, so this cannot hold the next hand 
 
 #### 8.1.2 Remove Departed Players
 
-- Players who issued `LeaveGame` during the hand: remove from seat, set seat to `EMPTY`.
-- Players whose `Player.status == AWAY` and have been away for longer than a configurable timeout: remove from seat.
+- Players who issued `LeaveGame` during the hand (or were evicted after a disconnect): remove from seat, set seat to
+  `EMPTY`, emit `PlayerLeft`. Their hand was folded when the action reached them.
+- Away players keep their seats. They are removed only by leaving or by the disconnect grace period.
 
 #### 8.1.3 Handle Busted Players (Cash Game)
 
@@ -724,13 +725,21 @@ If all pending actions resolve before the timer, `PREDEAL` advances immediately 
 
 ### Player Disconnects
 
-- When a player disconnects, set `Player.status = AWAY`.
-- If it is their turn to act, the action timer still runs.
+- A disconnect does not change `Player.status`. If it is their turn to act, the action timer still runs.
 - On timeout, the player's action defaults to:
   - **Check** if no bet is required (free check).
   - **Fold** if a bet is required.
-- After a configurable number of consecutive hands idle (or time limit), the player may be marked `OUT` and their seat
-  freed.
+- The first timeout sets `Player.status = AWAY`. An away player gets a 5-second action timer.
+- After 2 more timeouts in a row while away (3 in all), the table acts for the player as soon as the action reaches
+  them, with no timer: check if no bet is required, fold otherwise.
+- The player returns to `ACTIVE` by acting, setting an intent, buying in or sending `ImBack`.
+- A player disconnected for longer than the grace period is marked `OUT`, as if they had sent `LeaveGame`.
+
+### Player Leaves Mid-Hand
+
+- `LeaveGame` sets `Player.status = OUT`. The seat is kept until the hand is complete.
+- Their hand is folded when the action reaches them, with no timer; at once if the action is already on them.
+- The last live hand is never folded.
 
 ### All Fold to One Player
 

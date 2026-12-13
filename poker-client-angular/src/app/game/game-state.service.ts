@@ -66,6 +66,8 @@ export interface PlayerState {
   seatPosition: number | null;
   /** Everything this player has bought in for this game, in cents. */
   buyInTotal: number;
+  /** Seated, but marked away after letting their action timer run out. */
+  away?: boolean;
 }
 
 export interface GameState {
@@ -455,6 +457,43 @@ export class GameStateService implements OnDestroy {
         break;
       }
 
+      case 'player-left': {
+        const players = new Map(state.players);
+        const existing = players.get(event.userId);
+        if (existing) {
+          players.set(event.userId, { ...existing, tableId: null, seatPosition: null, away: false });
+        }
+        state.players = players;
+
+        if (event.tableId != null && event.seatPosition != null) {
+          const seatPosition = event.seatPosition;
+          this.updateTable(state, event.tableId, (t) => {
+            const seatSummaries = new Map(t.seatSummaries);
+            seatSummaries.delete(seatPosition);
+            const seatCards = new Map(t.seatCards);
+            seatCards.delete(seatPosition);
+            return { ...t, seatSummaries, seatCards, rebuy: withoutRebuyer(t.rebuy, event.userId) };
+          });
+        }
+        // The server's game message says who left; no second line here.
+        break;
+      }
+
+      case 'player-away-changed': {
+        const players = new Map(state.players);
+        const existing = players.get(event.userId);
+        if (existing) {
+          players.set(event.userId, { ...existing, away: event.away });
+        }
+        state.players = players;
+        const name = this.getDisplayName(event.userId);
+        state.messages = [
+          ...state.messages,
+          this.createInfoMessage(event.gameId, event.away ? `${name} is away` : `${name} is back`),
+        ];
+        break;
+      }
+
       case 'player-disconnected': {
         const name = this.getDisplayName(event.userId);
         state.messages = [...state.messages, this.createInfoMessage(event.gameId, `${name} disconnected`)];
@@ -770,6 +809,7 @@ export class GameStateService implements OnDestroy {
             tableId: player.tableId,
             seatPosition: null,
             buyInTotal: player.buyInTotal ?? 0,
+            away: player.status === 'AWAY' && player.tableId != null,
           });
         }
         state.players = players;
