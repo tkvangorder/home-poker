@@ -24,6 +24,9 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
 
   private final ClassicPokerRanker pokerRanker = new BitwisePokerRanker();
 
+  /** {@code handDescription} of a pot only one live hand was eligible for. */
+  static final String UNCONTESTED_POT = "Uncontested";
+
   @Nullable
   private Deck deck;
 
@@ -117,7 +120,7 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
     switch (command) {
       case PlayerActionCommand pac -> applyPlayerAction(pac, game, gameContext);
       case PlayerIntent pi -> applyPlayerIntent(pi);
-      case ShowCards sc -> applyShowCards(sc);
+      case ShowCards sc -> applyShowCards(sc, game, gameContext);
       case PostBlind pb -> applyPostBlind(pb);
       default -> throw new ValidationException("Unknown table command: " + command.commandId());
     }
@@ -377,21 +380,20 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
           HandPlayerStatuses.snapshot(table), potTotal(table)
       ));
 
-      // Check for all-in shortcut: if all non-folded players are all-in, deal remaining cards
+      // No more betting is possible: everyone left is all in, or only one player still has
+      // chips behind. (Two players who can still bet into a side pot play on as usual.)
+      // The showdown turns every hand face up and runs out the rest of the board.
       if (allNonFoldedAreAllIn() || countActiveNonAllInPlayers() <= 1) {
-        // Deal remaining community cards and go to showdown
-        dealRemainingCommunityCards(game, gameContext);
-        setHandPhase(HandPhase.SHOWDOWN, game, gameContext);
-        transitionFromShowdown(game, gameContext);
+        startShowdown(game, gameContext);
         return;
       }
 
       // Advance to next phase
-      setHandPhase(nextPhase, game, gameContext);
-
       if (nextPhase == HandPhase.SHOWDOWN) {
-        transitionFromShowdown(game, gameContext);
+        startShowdown(game, gameContext);
+        return;
       }
+      setHandPhase(nextPhase, game, gameContext);
       // FLOP/TURN/RIVER are transient - they'll be handled on the next tick
     }
   }
@@ -423,8 +425,7 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
     Integer firstActor = firstActiveNonAllInAfterDealer();
     if (firstActor == null) {
       // All remaining players are all-in, skip to showdown
-      setHandPhase(HandPhase.SHOWDOWN, game, gameContext);
-      transitionFromShowdown(game, gameContext);
+      startShowdown(game, gameContext);
       return;
     }
 
@@ -442,22 +443,73 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
     tryApplyPendingIntent(game, gameContext);
   }
 
-  private void transitionFromShowdown(Game<T> game, GameContext gameContext) {
-    // Evaluate hands and award pots
-    List<ShowdownResult.PotResult> potResults = new ArrayList<>();
+  /**
+   * Betting is over with two or more live hands. The showdown is paced by the server: see
+   * {@link #transitionFromShowdown}.
+   */
+  private void startShowdown(Game<T> game, GameContext gameContext) {
+    setHandPhase(HandPhase.SHOWDOWN, game, gameContext);
+    table.actionPosition(null);
+    table.actionDeadline(null);
+    if (isBoardIncomplete()) {
+      // An all-in with cards to come: the hands go face up at once, before the run-out.
+      showAllLiveHands(game, gameContext);
+    }
+    table.phaseStartedAt(Instant.now());
+    gameContext.forceUpdate(true);
+    transitionFromShowdown(game, gameContext);
+  }
 
-    for (int potIndex = 0; potIndex < table.pots().size(); potIndex++) {
-      Table.Pot pot = table.pots().get(potIndex);
-      List<ShowdownResult.Winner> winners = evaluatePotWinners(pot, potIndex);
-      potResults.add(new ShowdownResult.PotResult(potIndex, pot.amount(), winners));
+  /**
+   * Runs the showdown one step at a time, {@code showdownRevealMilliseconds} apart.
+   * <ul>
+   *   <li>When betting ended with cards still to come (an all-in), every live hand is already
+   *       face up and each step deals the next street.</li>
+   *   <li>Otherwise each step turns the next hand that has to be shown face up, in order
+   *       ({@link CardsShown}).</li>
+   *   <li>The last step awards the pots ({@link ShowdownResult}) and starts the review period.</li>
+   * </ul>
+   * {@code phaseStartedAt} holds the time of the last step. Nothing is kept outside the table,
+   * so a showdown resumes where it was after a restart.
+   */
+  private void transitionFromShowdown(Game<T> game, GameContext gameContext) {
+    long intervalMillis = gameSettings().showdownRevealMilliseconds();
+    List<ShowdownResult.PotResult> potResults;
+    while (true) {
+      Instant lastStep = table.phaseStartedAt();
+      if (lastStep != null && Instant.now().isBefore(lastStep.plusMillis(intervalMillis))) {
+        return;
+      }
+      if (isBoardIncomplete()) {
+        // Run-out. The hands were shown on the way in; after a restart that may still be owed.
+        if (!showAllLiveHands(game, gameContext)) {
+          dealNextStreet(game, gameContext);
+        }
+      } else {
+        potResults = evaluatePots();
+        Integer nextToShow = nextHandToShow(potResults);
+        if (nextToShow == null) {
+          break;
+        }
+        showHandAtShowdown(nextToShow, game, gameContext);
+      }
+      table.phaseStartedAt(Instant.now());
+      gameContext.forceUpdate(true);
+    }
+
+    // Every hand that had to be shown is face up: award the pots.
+    for (ShowdownResult.PotResult potResult : potResults) {
+      for (ShowdownResult.Winner winner : potResult.winners()) {
+        Player player = table.seatAt(winner.seatPosition()).player();
+        if (player != null) {
+          player.chipCount(player.chipCount() + winner.amount());
+        }
+      }
     }
 
     gameContext.queueEvent(new ShowdownResult(
         Instant.now(), 0L, game.id(), table.id(), potResults
     ));
-
-    // Mark winning cards as showCard = true
-    markShowdownCards(potResults);
 
     setHandPhase(HandPhase.HAND_COMPLETE, game, gameContext);
     table.phaseStartedAt(Instant.now());
@@ -566,9 +618,9 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
     seat.pendingIntent(command.action());
   }
 
-  private void applyShowCards(ShowCards command) {
-    if (table.handPhase() != HandPhase.HAND_COMPLETE) {
-      throw new ValidationException("You can only show cards during the hand review period.");
+  private void applyShowCards(ShowCards command, Game<T> game, GameContext gameContext) {
+    if (table.handPhase() != HandPhase.SHOWDOWN && table.handPhase() != HandPhase.HAND_COMPLETE) {
+      throw new ValidationException("You can only show cards once the hand is over.");
     }
 
     int seatPosition = findPlayerSeat(command.user().id());
@@ -577,11 +629,67 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
     }
 
     Seat seat = table.seatAt(seatPosition);
-    if (seat.cards() != null) {
-      List<SeatCard> shownCards = seat.cards().stream()
-          .map(sc -> sc.withShowCard(true))
-          .toList();
-      seat.cards(new ArrayList<>(shownCards));
+    List<SeatCard> cards = seat.cards();
+    if (cards == null || cards.isEmpty()) {
+      throw new ValidationException("You have no cards to show.");
+    }
+
+    // No indexes means the whole hand.
+    List<Integer> requested = command.cardIndexes();
+    Set<Integer> indexes = new TreeSet<>();
+    if (requested == null || requested.isEmpty()) {
+      for (int i = 0; i < cards.size(); i++) {
+        indexes.add(i);
+      }
+    } else {
+      for (Integer index : requested) {
+        if (index == null || index < 0 || index >= cards.size()) {
+          throw new ValidationException("There is no such card to show.");
+        }
+        indexes.add(index);
+      }
+    }
+
+    boolean newlyShown = false;
+    List<SeatCard> updated = new ArrayList<>(cards);
+    for (int index : indexes) {
+      if (!updated.get(index).showCard()) {
+        updated.set(index, updated.get(index).withShowCard(true));
+        newlyShown = true;
+      }
+    }
+    if (!newlyShown) {
+      return; // Already face up: nothing to tell the table.
+    }
+    seat.cards(updated);
+    if (table.handPhase() == HandPhase.HAND_COMPLETE) {
+      extendReviewAfterShow();
+    }
+
+    // Only the cards the player has turned over leave the server.
+    List<CardsShown.ShownCard> faceUp = new ArrayList<>();
+    for (int i = 0; i < updated.size(); i++) {
+      if (updated.get(i).showCard()) {
+        faceUp.add(new CardsShown.ShownCard(i, updated.get(i).card()));
+      }
+    }
+    gameContext.queueEvent(new CardsShown(
+        Instant.now(), 0L, game.id(), table.id(), seatPosition, command.user().id(), faceUp, null));
+  }
+
+  /**
+   * A card shown late in the review would vanish with the next deal before anyone could read
+   * it or answer with their own. Make sure {@code showCardsReviewSeconds} of review are left.
+   * The review is timed from {@code phaseStartedAt}, so that is what moves; a player has two
+   * cards, so the hand cannot be held up for long.
+   */
+  private void extendReviewAfterShow() {
+    Instant earliestStart = Instant.now()
+        .plusSeconds(gameSettings().showCardsReviewSeconds())
+        .minusSeconds(gameSettings().reviewHandTimeSeconds());
+    Instant started = table.phaseStartedAt();
+    if (started == null || started.isBefore(earliestStart)) {
+      table.phaseStartedAt(earliestStart);
     }
   }
 
@@ -941,6 +1049,16 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
 
   // ========== Showdown Logic ==========
 
+  /** Works out who wins each pot. Changes nothing: chips move when the showdown ends. */
+  private List<ShowdownResult.PotResult> evaluatePots() {
+    List<ShowdownResult.PotResult> potResults = new ArrayList<>();
+    for (int potIndex = 0; potIndex < table.pots().size(); potIndex++) {
+      Table.Pot pot = table.pots().get(potIndex);
+      potResults.add(new ShowdownResult.PotResult(potIndex, pot.amount(), evaluatePotWinners(pot, potIndex)));
+    }
+    return potResults;
+  }
+
   private List<ShowdownResult.Winner> evaluatePotWinners(Table.Pot pot, int potIndex) {
     List<ShowdownResult.Winner> winners = new ArrayList<>();
 
@@ -963,6 +1081,19 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
     }
 
     if (results.isEmpty()) return winners;
+
+    // One live hand left in this pot: an uncalled bet coming back, or a side pot everyone
+    // else folded out of. Nobody contested it, so winning it says nothing about the hand
+    // and must not put the player's cards on show.
+    if (results.size() == 1) {
+      SeatHandResult only = results.getFirst();
+      Player player = only.seat().player();
+      if (player != null) {
+        winners.add(new ShowdownResult.Winner(
+            only.position(), player.userId(), pot.amount(), UNCONTESTED_POT, List.of()));
+      }
+      return winners;
+    }
 
     // Find the best hand
     results.sort((a, b) -> b.result().compareTo(a.result()));
@@ -988,9 +1119,7 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
         amount += remainder;
       }
 
-      player.chipCount(player.chipCount() + amount);
-
-      String handDesc = shr.result().getRank().toString() + " : " + shr.result().getCardValues();
+      String handDesc = describeHand(shr.result());
       winners.add(new ShowdownResult.Winner(
           shr.position(), player.userId(), amount, handDesc, shr.result().getHandCards()));
     }
@@ -998,49 +1127,119 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
     return winners;
   }
 
-  private void markShowdownCards(List<ShowdownResult.PotResult> potResults) {
+  /**
+   * The next hand the showdown turns face up, or {@code null} when none is left. Starting at
+   * the small blind and going clockwise, every live hand is shown up to and including the
+   * last one that wins a pot. Live hands after that stay face down: their players may muck
+   * them, or show them with {@link ShowCards}.
+   */
+  @Nullable
+  private Integer nextHandToShow(List<ShowdownResult.PotResult> potResults) {
+    // Only a pot that two or more live hands competed for has a winner who must show.
     Set<Integer> winnerPositions = new HashSet<>();
     for (ShowdownResult.PotResult pr : potResults) {
       for (ShowdownResult.Winner w : pr.winners()) {
-        winnerPositions.add(w.seatPosition());
+        if (!UNCONTESTED_POT.equals(w.handDescription())) {
+          winnerPositions.add(w.seatPosition());
+        }
       }
     }
 
-    for (int pos : winnerPositions) {
-      Seat seat = table.seatAt(pos);
-      if (seat.cards() != null) {
-        List<SeatCard> shown = seat.cards().stream()
-            .map(sc -> sc.withShowCard(true))
-            .toList();
-        seat.cards(new ArrayList<>(shown));
+    List<Integer> liveInOrder = liveHandsFromSmallBlind();
+
+    int lastWinnerIndex = -1;
+    for (int i = 0; i < liveInOrder.size(); i++) {
+      if (winnerPositions.contains(liveInOrder.get(i))) {
+        lastWinnerIndex = i;
       }
     }
+
+    for (int i = 0; i <= lastWinnerIndex; i++) {
+      int pos = liveInOrder.get(i);
+      List<SeatCard> cards = Objects.requireNonNull(table.seatAt(pos).cards());
+      // A player may already have turned their hand over themselves.
+      if (!cards.stream().allMatch(SeatCard::showCard)) {
+        return pos;
+      }
+    }
+    return null;
   }
 
-  private void dealRemainingCommunityCards(Game<T> game, GameContext gameContext) {
-    if (deck == null) return;
+  /** Turns a live hand face up for the whole table as part of the showdown. */
+  private void showHandAtShowdown(int position, Game<T> game, GameContext gameContext) {
+    Seat seat = table.seatAt(position);
+    List<SeatCard> shown = new ArrayList<>();
+    List<CardsShown.ShownCard> faceUp = new ArrayList<>();
+    List<Card> allCards = new ArrayList<>();
+    for (SeatCard sc : Objects.requireNonNull(seat.cards())) {
+      faceUp.add(new CardsShown.ShownCard(shown.size(), sc.card()));
+      shown.add(sc.withShowCard(true));
+      allCards.add(sc.card());
+    }
+    seat.cards(shown);
+    allCards.addAll(table.communityCards());
 
-    int currentCount = table.communityCards().size();
-    if (currentCount < 3) {
-      List<Card> flop = deck.drawCards(3);
-      table.communityCards().addAll(flop);
-      gameContext.queueEvent(new CommunityCardsDealt(
-          Instant.now(), 0L, game.id(), table.id(), flop, HandPhase.FLOP, List.copyOf(table.communityCards())));
-      currentCount = 3;
+    // There is no hand to name until the board is complete.
+    String description = isBoardIncomplete() ? null : describeHand(pokerRanker.rankHand(allCards));
+    gameContext.queueEvent(new CardsShown(
+        Instant.now(), 0L, game.id(), table.id(), position,
+        Objects.requireNonNull(seat.player()).userId(), faceUp, description));
+  }
+
+  private static String describeHand(HandResult result) {
+    return result.getRank().toString() + " : " + result.getCardValues();
+  }
+
+  private boolean isBoardIncomplete() {
+    return table.communityCards().size() < 5;
+  }
+
+  /** Deals the next street (flop, turn or river) of an all-in run-out. */
+  private void dealNextStreet(Game<T> game, GameContext gameContext) {
+    if (deck == null) {
+      throw new IllegalStateException("No deck found for table " + table.id());
     }
-    if (currentCount < 4) {
-      List<Card> turn = deck.drawCards(1);
-      table.communityCards().addAll(turn);
-      gameContext.queueEvent(new CommunityCardsDealt(
-          Instant.now(), 0L, game.id(), table.id(), turn, HandPhase.TURN, List.copyOf(table.communityCards())));
-      currentCount = 4;
+    int dealt = table.communityCards().size();
+    HandPhase street = dealt < 3 ? HandPhase.FLOP : dealt < 4 ? HandPhase.TURN : HandPhase.RIVER;
+    List<Card> cards = deck.drawCards(dealt < 3 ? 3 - dealt : 1);
+    table.communityCards().addAll(cards);
+    gameContext.queueEvent(new CommunityCardsDealt(
+        Instant.now(), 0L, game.id(), table.id(), cards, street, List.copyOf(table.communityCards())));
+  }
+
+  /**
+   * Turns every live hand that is not already face up over, clockwise from the small blind.
+   * Used when betting ends with cards to come: nobody can act any more, so nothing is given
+   * away, and the table watches the run-out with the hands open.
+   *
+   * @return whether any hand was turned over
+   */
+  private boolean showAllLiveHands(Game<T> game, GameContext gameContext) {
+    boolean shownAny = false;
+    for (int position : liveHandsFromSmallBlind()) {
+      List<SeatCard> cards = Objects.requireNonNull(table.seatAt(position).cards());
+      if (!cards.stream().allMatch(SeatCard::showCard)) {
+        showHandAtShowdown(position, game, gameContext);
+        shownAny = true;
+      }
     }
-    if (currentCount < 5) {
-      List<Card> river = deck.drawCards(1);
-      table.communityCards().addAll(river);
-      gameContext.queueEvent(new CommunityCardsDealt(
-          Instant.now(), 0L, game.id(), table.id(), river, HandPhase.RIVER, List.copyOf(table.communityCards())));
+    return shownAny;
+  }
+
+  /** Positions of the live (not folded) hands, clockwise starting at the small blind. */
+  private List<Integer> liveHandsFromSmallBlind() {
+    int size = table.numberOfSeats();
+    Integer smallBlind = table.smallBlindPosition();
+    int start = smallBlind != null ? smallBlind : 1;
+    List<Integer> liveInOrder = new ArrayList<>();
+    for (int i = 0; i < size; i++) {
+      int pos = ((start - 1 + i) % size) + 1;
+      Seat seat = table.seatAt(pos);
+      if (seat.status() == Seat.Status.ACTIVE && seat.cards() != null && seat.player() != null) {
+        liveInOrder.add(pos);
+      }
     }
+    return liveInOrder;
   }
 
   // ========== Hand Complete Helpers ==========

@@ -292,6 +292,30 @@ export interface ShowdownResultEvent {
   potResults: PotResult[];
 }
 
+/** One hole card turned face up for the whole table. */
+export interface ShownCard {
+  /** Which of the player's hole cards this is, in deal order (0 or 1). */
+  cardIndex: number;
+  card: Card;
+}
+
+/**
+ * Hole cards were turned face up for everyone: the showdown showed a live hand in its
+ * turn, or a player chose to show one or both cards (`show-cards`).
+ */
+export interface CardsShownEvent {
+  eventType: 'cards-shown';
+  timestamp: string;
+  gameId: string;
+  tableId: string;
+  seatPosition: number;
+  userId: string;
+  /** Every card this seat has face up now, including any shown earlier in the hand. */
+  cards: ShownCard[];
+  /** The player's best hand when the showdown showed it; null when shown by choice. */
+  handDescription: string | null;
+}
+
 export interface HandCompleteEvent {
   eventType: 'hand-complete';
   timestamp: string;
@@ -370,6 +394,7 @@ export type GameEvent =
   | ActionOnPlayerEvent
   | BettingRoundCompleteEvent
   | ShowdownResultEvent
+  | CardsShownEvent
   | HandCompleteEvent
   | UserMessageEvent
   | GameSnapshotEvent

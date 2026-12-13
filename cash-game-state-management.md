@@ -134,13 +134,16 @@ public enum HandPhase {
   TURN_BETTING,         // Betting round (turn)
   RIVER,                // Transient: deal 1 community card
   RIVER_BETTING,        // Betting round (river)
-  SHOWDOWN,             // Transient: evaluate hands, award pots
+  SHOWDOWN,             // Timed: show hands one at a time, then award pots
   HAND_COMPLETE         // Transient: cleanup, check for pause
 }
 ```
 
-**Transient phases** (`DEAL`, `FLOP`, `TURN`, `RIVER`, `SHOWDOWN`, `HAND_COMPLETE`) complete within a single tick. They
+**Transient phases** (`DEAL`, `FLOP`, `TURN`, `RIVER`) complete within a single tick. They
 perform their action and immediately advance to the next phase. No player input is required.
+
+**Timed phases** (`SHOWDOWN`, `HAND_COMPLETE`) persist across ticks on a timer. `SHOWDOWN` shows the hands one at a
+time and then awards the pots (see "Showdown order" below); `HAND_COMPLETE` is the review period.
 
 **Waiting phases** (`PREDEAL`) persist across ticks but are conditionally entered. `PREDEAL` is only entered when there
 is work to do (players needing to buy in, pending table moves, new arrivals to seat). It has a configurable timer and
@@ -219,8 +222,10 @@ wait for the current player to act (or timeout). The phase advances only when th
 | TURN_BETTING | HAND_COMPLETE | All but one player folded | Award pot to last remaining player. |
 | RIVER | RIVER_BETTING | Always (transient) | Deal 1 community card. Set `actionPosition` to first active seat left of dealer. |
 | RIVER_BETTING | SHOWDOWN | Betting round complete AND `activeSeatCount >= 2` | Collect bets into pot(s). |
+| any betting phase | SHOWDOWN | Betting round complete AND no further betting possible (all all-in, or one player with chips behind) | Collect bets into pot(s). Turn every live hand face up. The board is run out inside `SHOWDOWN`. |
 | RIVER_BETTING | HAND_COMPLETE | All but one player folded | Award pot to last remaining player. |
-| SHOWDOWN | HAND_COMPLETE | Always (transient) | Evaluate each pot. Award chips to winner(s). Mark winning cards as `showCard = true`. Start review timer (`reviewHandTimeSeconds`). |
+| SHOWDOWN | SHOWDOWN | A hand still has to be shown AND `showdownRevealMilliseconds` have passed since the last step | Turn the next hand face up (`showCard = true`, emit `CardsShown`). |
+| SHOWDOWN | HAND_COMPLETE | Every hand that has to be shown is face up AND `showdownRevealMilliseconds` have passed since the last step | Award chips to winner(s). Emit `ShowdownResult`. Start review timer (`reviewHandTimeSeconds`). |
 | HAND_COMPLETE | (table PAUSED) | `table.status == PAUSE_AFTER_HAND` | Set `table.status = PAUSED`. Run hand cleanup (Section 8.1). |
 | HAND_COMPLETE | PREDEAL | `table.status != PAUSE_AFTER_HAND` AND predeal needed | Run hand cleanup (Section 8.1). Enter predeal. |
 | HAND_COMPLETE | DEAL | `table.status != PAUSE_AFTER_HAND` AND no predeal needed AND `activeSeatCount >= 2` | Run hand cleanup (Section 8.1). Rotate dealer. Skip predeal and deal immediately. |
@@ -228,9 +233,37 @@ wait for the current player to act (or timeout). The phase advances only when th
 
 ### "All Active Players Are All-In" Shortcut
 
-When all remaining active players (non-folded) are all-in after a betting round, there is no further action possible.
-The remaining community cards are dealt immediately (transitioning through `FLOP`/`TURN`/`RIVER` as transient phases
-without betting), and the hand proceeds directly to `SHOWDOWN`.
+After a betting round, no further action is possible when every remaining (non-folded) player is all-in, or when only
+one of them still has chips behind. The hand goes straight to `SHOWDOWN`, which turns every live hand face up and runs
+out the remaining community cards (see "Showdown order"). `FLOP`/`TURN`/`RIVER` are not entered; the streets are dealt
+inside `SHOWDOWN`.
+
+If two or more players can still bet (into a side pot), play continues normally and hands stay hidden.
+
+### Showdown order
+
+The server paces the showdown so every client sees the same thing at the same time.
+
+1. Entering `SHOWDOWN` sets `phaseStartedAt`, which from then on holds the time of the last step.
+2. Each step waits `showdownRevealMilliseconds` (1.5 s). The first wait lets the board finish dealing on an all-in.
+3. Hands are shown starting at the small blind and going clockwise through the live (non-folded) hands, **up to and
+   including the last hand that wins a pot**. Each is one step: the seat's cards get `showCard = true` and a
+   `CardsShown` event goes to the table. A hand its player already showed is skipped.
+4. Live hands after the last winner are not shown. Their players may muck (do nothing) or show.
+5. The last step awards the pots, emits `ShowdownResult` and moves to `HAND_COMPLETE`.
+
+**All-in run-out.** When `SHOWDOWN` starts with fewer than five community cards, every live hand is turned face up
+immediately, clockwise from the small blind (one `CardsShown` each, no hand description yet). Each step then deals the
+next street (`CommunityCardsDealt` for the flop, turn, river) until the board is complete. With all hands already face
+up there is nothing left to show, so the next step is the last one.
+
+Pot winners are evaluated without side effects at each step and chips move only in the last one, so the stacks do not
+give the result away early. Nothing about the showdown is held outside the `Table`: after a restart it carries on from
+the hands already face up.
+
+From the start of `SHOWDOWN` until the review period ends, any player holding cards (folded hands included) may send
+`ShowCards` for one or both cards. With `showdownRevealMilliseconds = 0` the whole showdown runs in the tick that
+starts it; the in-memory test fixtures use that.
 
 ---
 
@@ -532,11 +565,13 @@ These steps run in order during the `HAND_COMPLETE` phase:
 
 #### 8.1.1 Review Period
 
-If the hand went to showdown, wait `reviewHandTimeSeconds` (8 seconds) before proceeding. This gives players time to
-see the results and optionally show/muck their cards. The `HAND_COMPLETE` phase persists across ticks until the review
-period elapses.
+Wait `reviewHandTimeSeconds` (12 seconds) before proceeding. This gives players time to look over the results and
+optionally show their cards. The `HAND_COMPLETE` phase persists across ticks until the review period elapses.
 
-During the review period, players can submit `ShowCards` commands to reveal their hole cards.
+During the review period (and during `SHOWDOWN` before it), players can submit `ShowCards` commands to show one or
+both of their hole cards. A card shown by choice during the review keeps the review open for at least
+`showCardsReviewSeconds` (6 seconds) more, by moving `phaseStartedAt` forward if needed, so a late show can still be
+read and answered. Each player has two cards, so this cannot hold the next hand for long.
 
 #### 8.1.2 Remove Departed Players
 
@@ -849,7 +884,7 @@ These are new `@GameCommandMarker` record classes implementing `GameCommand` or 
 | `LeaveGame` | `GameCommand` | `gameId, user` | Player leaves an active game |
 | `PlayerActionCommand` | `TableCommand` | `gameId, tableId, user, action (PlayerAction)` | Player submits a game action (fold, check, call, bet, raise) |
 | `PlayerIntent` | `TableCommand` | `gameId, tableId, user, action (PlayerAction)` | Player pre-submits an intended action |
-| `ShowCards` | `TableCommand` | `gameId, tableId, user` | Player chooses to show cards at showdown |
+| `ShowCards` | `TableCommand` | `gameId, tableId, user, cardIndexes` | Player shows one or both hole cards once the hand is over |
 | `PostBlind` | `TableCommand` | `gameId, tableId, user` | New arrival posts big blind to play immediately (instead of waiting for button to pass) |
 
 ### New Events
@@ -864,6 +899,7 @@ New `@EventMarker` record classes implementing `TableEvent` or `GameEvent`:
 | `PlayerActed` | `TableEvent` | `gameId, tableId, seatPosition, action` | A player took an action |
 | `PlayerTimedOut` | `TableEvent` | `gameId, tableId, seatPosition, defaultAction` | A player's timer expired |
 | `BettingRoundComplete` | `TableEvent` | `gameId, tableId, pots` | A betting round finished |
+| `CardsShown` | `TableEvent` | `gameId, tableId, seatPosition, userId, cards, handDescription` | Hole cards turned face up: by the showdown, or by their player |
 | `ShowdownResult` | `TableEvent` | `gameId, tableId, potResults (list of pot + winners + hand rank)` | Hand evaluation results |
 | `HandComplete` | `TableEvent` | `gameId, tableId, handNumber` | Hand is fully complete |
 | `PlayerMoved` | `GameEvent` | `gameId, userId, fromTableId, toTableId` | Player was moved for table balancing |

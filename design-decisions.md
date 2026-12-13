@@ -85,6 +85,24 @@ A forensic, god-view recording of every event, for admins to review hands.
 - A fold-win produces a "Last player standing" winner with empty `winningCards`.
 - Only winners' revealed cards and community cards appear in the event.
 
+### Showing hands at the showdown
+
+- **Before this, no player ever saw another player's hole cards**, not even the winner's: `showCard` was set on the server and never sent.
+- **The server paces the showdown**, so clients do not have to agree on timing. `SHOWDOWN` is a timed phase: one `CardsShown` per hand, `showdownRevealMilliseconds` (1.5 s) apart, then `ShowdownResult`, then the review period. The state machine is in `cash-game-state-management.md` ("Showdown order").
+- **Order:** from the small blind clockwise through the live hands, up to and including the last hand that wins a pot. This is the house rule that was asked for, not the casino one (last aggressor first, and a beaten hand may muck in turn).
+  - Every hand before the winner is shown even when it is already beaten.
+  - With side pots, "the winner" is the last pot winner in that order, so every pot winner shows.
+  - An uncontested pot (an uncalled bet coming back, or a side pot the others folded out of) does not count: getting your own chips back must not put a losing hand on show.
+- **Hands after the last winner may muck.** Mucking is doing nothing; there is no muck command or event.
+- **Anyone may show**, from the start of `SHOWDOWN` to the end of the review period: `ShowCards` with `cardIndexes` turns over one or both cards. That covers hands that could have mucked, folded hands, and the winner of a hand nobody called.
+- **`CardsShown` is the only event that carries another player's hole cards**, and it lists only cards with `showCard = true`. `TableManager.sanitizeTable` follows the same rule for snapshots: a hidden card is dropped from the seat's list, not blanked. `ShowdownRevealTest` asserts both.
+- **Chips move with `ShowdownResult`, not when `SHOWDOWN` starts**, so stacks do not announce the winner before the cards do.
+- **`GameManager.initialGameSettings()`** exists so tests can run with `showdownRevealMilliseconds = 0`, which plays the whole showdown in one tick.
+- **An all-in with cards to come is run out face up.** When betting ends before the river because nobody can bet any more (everyone left is all in, or one player has chips behind), every live hand is shown at once and the server deals one street per pause inside `SHOWDOWN`. Hands after the winner are shown too: nobody can act, so nothing is given away.
+  - It does not happen while two or more players can still bet into a side pot.
+  - An all-in called on the river has no cards to come, so it is an ordinary showdown in order.
+- **Time to show.** The review period is 12 s (`reviewHandTimeSeconds`; it was 8, which players found too short to decide and click). A card shown by choice during the review also guarantees at least 6 s more of it (`showCardsReviewSeconds`), so a show in the last second is still seen and can be answered. The extension moves `phaseStartedAt`; nothing new is stored or sent.
+
 ### Deterministic decks and pot-distribution tests
 
 - **`Deck(List<Card>)`** is a production constructor that skips shuffling.
@@ -92,7 +110,7 @@ A forensic, god-view recording of every event, for admins to review hands.
   - This made it possible to test *who wins* each pot, which random decks never allowed.
 - **Test harness** (`poker-server/src/test/java/org/homepoker/test/`): `DeckBuilder` (cards in deal order, `"As"`/`"Td"` notation), `SplitPotScenarioFixture`, and `ShowdownAssert` (checks winners, chops, odd chips and chip conservation). The scenarios live in `SplitPotScenariosTest`.
 - **Pot-distribution rules as implemented:**
-  - **Uncalled bets are not returned.** The excess forms its own pot with only the bettor eligible, and the bettor wins it back at showdown.
+  - **Uncalled bets are not returned.** The excess forms its own pot with only the bettor eligible, and the bettor wins it back at showdown. A pot with one live eligible hand is reported as `"Uncontested"` with no `winningCards`.
   - Folded contributors stay in a pot's eligible list; `evaluatePotWinners` skips folded seats at showdown.
   - The odd chip goes to the first winner left of the dealer.
 
@@ -199,7 +217,7 @@ The seat on the clock has to be findable at a glance from anywhere on the screen
 - **Only changes within a hand animate.** On the first draw, or when the hand number changes, everything is redrawn in place.
 - **Hole cards** fly out from the middle of the table to each seat that has just received cards, one seat after another. The local user's then turn face up.
 - **Board cards** are dealt face down one after another and turned over.
-- **A card that goes from face down to face up flips**, which is what reveals hands at showdown.
+- **A card that goes from face down to face up flips**, which is what reveals hands at showdown: each `cards-shown` event turns that seat's cards over.
 - **Bets** are chip stacks (`utils/chip-stack.ts` picks colours by big blinds; decorative only). New chips slide in from the seat. When a round ends they fly to the pot, which counts up and bumps.
 - **`prefers-reduced-motion`** turns off the shake, sparks, confetti, slides and pulses. State changes still show; they just happen in place.
 
@@ -234,4 +252,10 @@ The seat on the clock has to be findable at a glance from anywhere on the screen
 - **It aborts the instant `hand-started` clears it.** A showdown never delays the next hand.
 - **The server's `winningCards` drive the highlight:** matched by value and suit (`card-match.ts`), with non-winning cards dimmed.
 - **A fold-win shows the placard, the payout and the seat glow, with no hand line and no card highlight.**
+- **Other hands that are face up stay readable** while a winner is presented: their seat is dimmed only slightly and their cards are not.
+- **"Show cards?"** appears over the local player's hand from `SHOWDOWN` to the end of the review period while any of their cards is still face down to the table (`canShowCards()`).
+  - Tapping a card shows that card; tapping the prompt shows whatever is left. Ignoring it mucks.
+  - A player's own cards are always face up to them, so a card they have shown rises and gets a brass outline.
+  - Taps are hit-tested by the scene against the local seat (`SeatDisplay.showTargetAt`) and leave Phaser through `PhaserBridgeService.showCards$`, the bridge's only outbound stream.
+  - A folded player's cards come back onto the table for everyone once they show one.
 - **Non-goals:** modal celebrations.

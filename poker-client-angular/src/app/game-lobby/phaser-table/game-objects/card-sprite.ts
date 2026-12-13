@@ -85,6 +85,9 @@ export class CardSprite extends Phaser.GameObjects.Container {
   private flipScale = 1;
   private dimmed = false;
   private folded = false;
+  private tabledMark: Phaser.GameObjects.Graphics;
+  /** Size the tabled outline was last drawn at, or 0 when it is off. */
+  private tabledWidth = 0;
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
     super(scene, x, y);
@@ -115,6 +118,9 @@ export class CardSprite extends Phaser.GameObjects.Container {
       align: 'center',
     }).setOrigin(0.5);
     this.add(this.suitText);
+
+    this.tabledMark = new Phaser.GameObjects.Graphics(scene);
+    this.add(this.tabledMark);
 
     this.setVisible(false);
   }
@@ -226,6 +232,22 @@ export class CardSprite extends Phaser.GameObjects.Container {
   setFolded(on: boolean): void {
     this.folded = on;
     if (!this.sliding) this.setAlpha(this.restAlpha());
+  }
+
+  /**
+   * Outline a card its owner has shown to the table. Their own cards are always face up
+   * for them, so this is how they tell a tabled card from one only they can see.
+   */
+  setTabled(on: boolean): void {
+    const width = on ? this.cardWidth : 0;
+    if (width === this.tabledWidth) return;
+    this.tabledWidth = width;
+    this.tabledMark.clear();
+    if (!on) return;
+    const w = this.cardWidth;
+    const h = this.cardHeight;
+    this.tabledMark.lineStyle(Math.max(2, w * 0.07), HIGHLIGHT_COLOR, 1);
+    this.tabledMark.strokeRoundedRect(-w / 2, -h / 2, w, h, this.cornerRadius);
   }
 
   setCardSize(width: number): void {

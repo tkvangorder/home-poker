@@ -82,6 +82,11 @@ export class TableSoundDirector {
         this.playCards(event.cards.length);
         break;
 
+      case 'cards-shown':
+        // A hand (or a single card) is turned over.
+        this.playCards(event.cards.length);
+        break;
+
       case 'showdown-result': {
         this.clearCountdown();
         const ownWin = event.potResults.some((pot) => pot.winners.some((w) => w.userId === this.userId));

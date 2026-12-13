@@ -77,4 +77,23 @@ public class CommandSerializationTest {
     assertThat(((GetTableState) deserialized).tableId()).isEqualTo("tableId");
     assertThat(deserialized.user()).isNull();
   }
+
+  @Test
+  void testShowCardsSerialization() {
+    ShowCards command = new ShowCards("gameId", "tableId", TestUtils.testUser(), java.util.List.of(1));
+    String json = JsonUtils.toJson(command, objectMapper);
+    assertThat(json).contains("\"commandId\":\"show-cards\"").contains("\"cardIndexes\":[1]").doesNotContain("user");
+    GameCommand deserialized = JsonUtils.jsonToObject(json, GameCommand.class, objectMapper);
+    assertThat(deserialized).isInstanceOf(ShowCards.class);
+    assert deserialized != null;
+    assertThat(((ShowCards) deserialized).cardIndexes()).containsExactly(1);
+    assertThat(deserialized.user()).isNull();
+
+    // A client that names no cards shows the whole hand.
+    GameCommand whole = JsonUtils.jsonToObject(
+        "{\"commandId\":\"show-cards\",\"gameId\":\"g\",\"tableId\":\"t\"}", GameCommand.class, objectMapper);
+    assertThat(whole).isInstanceOf(ShowCards.class);
+    assert whole != null;
+    assertThat(((ShowCards) whole).cardIndexes()).isNull();
+  }
 }

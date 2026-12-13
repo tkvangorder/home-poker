@@ -54,7 +54,7 @@ class SplitPotScenariosTest {
         .pot(0).amount(400).winner(1, "Pair").and()
         .pot(1).amount(600).winner(2, "Pair").and()
         .pot(2).amount(400).winner(3, "Pair").and()
-        .pot(3).amount(500).winner(4, "Pair").and()
+        .pot(3).amount(500).winner(4, "Uncontested").and()
         .totalAwarded(1900);
 
     assertChipConservation(fixture);
@@ -238,7 +238,7 @@ class SplitPotScenariosTest {
         .hasPotCount(3)
         .pot(0).amount(400).winners(1, 2).chopsEvenly().and()
         .pot(1).amount(400).winner(3, "Pair").and()
-        .pot(2).amount(200).winner(4, "Pair").and()
+        .pot(2).amount(200).winner(4, "Uncontested").and()
         .totalAwarded(1000);
 
     assertChipConservation(fixture);
@@ -280,7 +280,7 @@ class SplitPotScenariosTest {
         .hasPotCount(3)
         .pot(0).amount(453).winners(1, 2).oddChipTo(1).and()
         .pot(1).amount(98).winner(2, "Pair").and()
-        .pot(2).amount(100).winner(3, "Pair").and()
+        .pot(2).amount(100).winner(3, "Uncontested").and()
         .totalAwarded(651);
 
     assertChipConservation(fixture);
@@ -391,7 +391,7 @@ class SplitPotScenariosTest {
     ShowdownAssert.from(fixture.savedEvents())
         .hasPotCount(2)
         .pot(0).amount(1200).winners(2, 3).chopsEvenly().and()
-        .pot(1).amount(500).winner(4, "Pair").and()
+        .pot(1).amount(500).winner(4, "Uncontested").and()
         .totalAwarded(1700);
 
     assertChipConservation(fixture);

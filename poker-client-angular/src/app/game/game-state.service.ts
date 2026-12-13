@@ -17,6 +17,7 @@ import {
 } from './game-events';
 import { PlayerAction } from './game-commands';
 import { UserPictureService } from '../user/user-picture.service';
+import { FACE_DOWN_CARD, describeCards, padToFullHand, withCardsShown } from './shown-cards';
 
 /** The next deal is on hold while busted players decide whether to rebuy. */
 export interface RebuyWait {
@@ -558,10 +559,7 @@ export class GameStateService implements OnDestroy {
           // Set the current player's actual cards
           seatCards.set(event.seatPosition, event.cards);
           // Set face-down placeholders for all other dealt seats
-          const faceDownCards: SeatCard[] = [
-            { card: { value: CardValue.TWO, suit: CardSuit.SPADE }, showCard: false },
-            { card: { value: CardValue.TWO, suit: CardSuit.SPADE }, showCard: false },
-          ];
+          const faceDownCards: SeatCard[] = [FACE_DOWN_CARD, FACE_DOWN_CARD];
           for (const pos of event.seatsWithCards ?? []) {
             if (!seatCards.has(pos)) {
               seatCards.set(pos, faceDownCards);
@@ -576,7 +574,8 @@ export class GameStateService implements OnDestroy {
         this.updateTable(state, event.tableId, (t) => ({
           ...t,
           communityCards: event.allCommunityCards,
-          phase: event.phase,
+          // An all-in run-out deals its streets inside the showdown; stay in it.
+          phase: t.phase === 'SHOWDOWN' ? t.phase : event.phase,
         }));
         break;
       }
@@ -714,6 +713,21 @@ export class GameStateService implements OnDestroy {
         break;
       }
 
+      case 'cards-shown': {
+        this.updateTable(state, event.tableId, (t) => {
+          const seatCards = new Map(t.seatCards);
+          seatCards.set(event.seatPosition, withCardsShown(seatCards.get(event.seatPosition), event.cards));
+          return { ...t, seatCards };
+        });
+        const shownText = describeCards(event.cards.map((c) => c.card));
+        const hand = event.handDescription ? ` (${event.handDescription})` : '';
+        state.messages = [
+          ...state.messages,
+          this.createInfoMessage(event.gameId, `${this.getDisplayName(event.userId)} shows ${shownText}${hand}`),
+        ];
+        break;
+      }
+
       case 'hand-complete': {
         this.updateTable(state, event.tableId, (t) => ({
           ...t,
@@ -785,7 +799,8 @@ export class GameStateService implements OnDestroy {
         for (let i = 0; i < t.seats.length; i++) {
           const pos = i + 1;
           if (t.seats[i].cards) {
-            seatCards.set(pos, t.seats[i].cards!);
+            // Another seat lists only its face-up cards; our own seat is always complete.
+            seatCards.set(pos, padToFullHand(t.seats[i].cards!));
           }
         }
 

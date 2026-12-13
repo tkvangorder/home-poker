@@ -15,6 +15,7 @@ import {
   buildShowdownStages, formatStageLine2, ShowdownStage, stageCaption, stageHeadline,
 } from '../utils/showdown-sequence';
 import { matchWinningCards } from '../utils/card-match';
+import { canShowCards } from '../../../game/shown-cards';
 import { computeBadgeState, badgeTextColor } from '../utils/action-badge-state';
 import { getAllSeatPositions, MAX_SEATS, SeatPosition } from '../utils/seat-layout';
 import { chipStackFor } from '../utils/chip-stack';
@@ -75,6 +76,9 @@ export class PokerTableScene extends Phaser.Scene {
   private renderedHandNumber: number | null = null;
   /** Seat the turn spotlight is on, or null when nobody is on the clock. */
   private spotlightSeat: number | null = null;
+  /** Index of the seat the person at this screen sits in, or null when they only watch. */
+  private localSeatIdx: number | null = null;
+  private showCursorOn = false;
 
   // Showdown presentation: stages cycle one winning hand at a time.
   private showdownStages: ShowdownStage[] = [];
@@ -148,6 +152,19 @@ export class PokerTableScene extends Phaser.Scene {
     this.scale.on('resize', (gameSize: Phaser.Structs.Size) => {
       this.layoutAll(gameSize.width, gameSize.height);
       this.renderState();
+    });
+
+    // Once the hand is over the local player can tap their own cards (or the prompt
+    // over them) to show them to the table.
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      const target = this.showTargetAt(pointer.x, pointer.y);
+      if (target) this.bridge.requestShowCards(target);
+    });
+    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+      const over = this.showTargetAt(pointer.x, pointer.y) != null;
+      if (over === this.showCursorOn) return;
+      this.showCursorOn = over;
+      this.input.setDefaultCursor(over ? 'pointer' : 'default');
     });
 
     // Know who is looking before the first draw, so their own cards never
@@ -358,6 +375,7 @@ export class PokerTableScene extends Phaser.Scene {
     const potX = this.potDisplay.x;
     const potY = this.potDisplay.y;
     let chipsCollected = false;
+    this.localSeatIdx = null;
 
     for (let pos = 1; pos <= MAX_SEATS; pos++) {
       const idx = pos - 1;
@@ -384,8 +402,9 @@ export class PokerTableScene extends Phaser.Scene {
 
       if (player) {
         const isLocalUser = player.userId === this.currentUserId;
-        // SeatCard.showCard is the post-hand reveal flag; the local user
-        // always sees their own hole cards face up regardless.
+        if (isLocalUser) this.localSeatIdx = idx;
+        // SeatCard.showCard says the card is face up for the whole table; the local
+        // user always sees their own hole cards face up regardless.
         const cards = rawCards && isLocalUser
           ? rawCards.map((c) => ({ ...c, showCard: true }))
           : rawCards;
@@ -397,6 +416,8 @@ export class PokerTableScene extends Phaser.Scene {
           isFolded,
           isLocalUser,
           avatarKey: this.avatarKeys.get(player.userId) ?? null,
+          tabled: (rawCards ?? []).map((c) => c.showCard),
+          canShow: isLocalUser && canShowCards(ts.phase, rawCards),
         });
       } else {
         this.seats[idx].updateSeat(null);
@@ -443,6 +464,11 @@ export class PokerTableScene extends Phaser.Scene {
     } else {
       this.dealerButton.hide();
     }
+  }
+
+  /** What a tap here would show: see {@link SeatDisplay.showTargetAt}. */
+  private showTargetAt(x: number, y: number): number[] | null {
+    return this.localSeatIdx != null ? this.seats[this.localSeatIdx].showTargetAt(x, y) : null;
   }
 
   private betHome(seatIdx: number): { x: number; y: number } {
@@ -584,9 +610,11 @@ export class PokerTableScene extends Phaser.Scene {
 
     this.communityCards.applyShowdownHighlight(targets.communityIndices);
     for (let pos = 1; pos <= MAX_SEATS; pos++) {
-      // Winning hole cards glow; everyone else's (revealed) cards dim for contrast.
+      // Winning hole cards glow. Other hands that are face up stay readable (their seat
+      // is dimmed a little instead); face-down ones dim for contrast.
+      const faceUp = (ts.seatCards.get(pos) ?? []).some((c) => c.showCard);
       this.seats[pos - 1].applyShowdownHighlight(
-        pos === stage.seatPosition ? targets.holeSeatCardIndices : [],
+        pos === stage.seatPosition ? targets.holeSeatCardIndices : faceUp ? null : [],
       );
     }
   }
@@ -732,6 +760,7 @@ export class PokerTableScene extends Phaser.Scene {
 
   shutdown(): void {
     this.abortShowdown();
+    this.input.setDefaultCursor('default');
     this.avatarUrls.clear();
     this.avatarKeys.clear();
     this.presentedPotResults = null;

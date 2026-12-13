@@ -137,6 +137,7 @@
               [players]="getPlayersArray(players$ | async)"
               [gameStatus]="(gameStatus$ | async)"
               [currentUserId]="currentUserId"
+              (showCards)="sendShowCards($event, tableState.tableId)"
             />
           } @else {
             <div class="flex items-center justify-center h-full card-surface">
@@ -175,6 +176,7 @@
               [players]="getPlayersArray(players$ | async)"
               [gameStatus]="(gameStatus$ | async)"
               [currentUserId]="currentUserId"
+              (showCards)="sendShowCards($event, tableState.tableId)"
             />
           } @else {
             <div class="flex items-center justify-center h-full card-surface rounded-lg">

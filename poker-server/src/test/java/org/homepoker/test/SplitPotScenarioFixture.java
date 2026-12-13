@@ -89,6 +89,7 @@ public final class SplitPotScenarioFixture {
     private int smallBlind = 25;
     private int bigBlind = 50;
     private Deck deck;
+    private int showdownRevealMilliseconds = 0;
 
     public Builder stacks(int... stacks) {
       this.stacks = stacks;
@@ -98,6 +99,12 @@ public final class SplitPotScenarioFixture {
     public Builder smallBlind(int v) { this.smallBlind = v; return this; }
     public Builder bigBlind(int v) { this.bigBlind = v; return this; }
     public Builder deck(Deck deck) { this.deck = deck; return this; }
+
+    /**
+     * The pause between the steps of a showdown. 0 (the default) runs the whole showdown in
+     * the tick that starts it; with a pause, rewind {@code table.phaseStartedAt()} to step.
+     */
+    public Builder showdownRevealMilliseconds(int v) { this.showdownRevealMilliseconds = v; return this; }
 
     public SplitPotScenarioFixture build() {
       if (stacks == null || stacks.length < 2) {
@@ -154,7 +161,7 @@ public final class SplitPotScenarioFixture {
 
       // The supplier returns the same deck every time it is called. Tests for split pots
       // run a single hand, so the supplier is invoked exactly once.
-      FixtureGameManager manager = new FixtureGameManager(game, () -> deck);
+      FixtureGameManager manager = new FixtureGameManager(game, () -> deck, showdownRevealMilliseconds);
       manager.submitCommand(new StartGame(game.id(), owner));
       manager.processGameTick(); // SEATING -> ACTIVE
       manager.processGameTick(); // deals the first hand
@@ -174,13 +181,15 @@ public final class SplitPotScenarioFixture {
   static final class FixtureGameManager extends CashGameManager {
 
     private static final ThreadLocal<Supplier<Deck>> PENDING_SUPPLIER = new ThreadLocal<>();
+    private static final ThreadLocal<Integer> PENDING_REVEAL_MILLIS = new ThreadLocal<>();
 
     private final List<PokerEvent> savedEvents = new ArrayList<>();
     private final Supplier<Deck> deckSupplier;
 
-    FixtureGameManager(CashGame game, Supplier<Deck> deckSupplier) {
-      super(initSupplier(game, deckSupplier), null, null, null, null);
+    FixtureGameManager(CashGame game, Supplier<Deck> deckSupplier, int showdownRevealMilliseconds) {
+      super(initSupplier(game, deckSupplier, showdownRevealMilliseconds), null, null, null, null);
       PENDING_SUPPLIER.remove();
+      PENDING_REVEAL_MILLIS.remove();
       this.deckSupplier = deckSupplier;
       addGameListener(new org.homepoker.game.GameListener() {
         @Override public String userId() { return "split-pot-listener"; }
@@ -193,8 +202,9 @@ public final class SplitPotScenarioFixture {
      * Stashes the deck supplier in a {@link ThreadLocal} before invoking {@code super(...)}
      * so {@link #deckSupplier()} can return it during the super constructor's call chain.
      */
-    private static CashGame initSupplier(CashGame game, Supplier<Deck> supplier) {
+    private static CashGame initSupplier(CashGame game, Supplier<Deck> supplier, int showdownRevealMilliseconds) {
       PENDING_SUPPLIER.set(supplier);
+      PENDING_REVEAL_MILLIS.set(showdownRevealMilliseconds);
       return game;
     }
 
@@ -203,6 +213,15 @@ public final class SplitPotScenarioFixture {
       Supplier<Deck> pending = PENDING_SUPPLIER.get();
       if (pending != null) return pending;
       return deckSupplier != null ? deckSupplier : Deck::new;
+    }
+
+    /** Only called from the super constructor, while the pending value is still set. */
+    @Override
+    protected GameSettings initialGameSettings() {
+      Integer revealMillis = PENDING_REVEAL_MILLIS.get();
+      return GameSettings.TEXAS_HOLDEM_SETTINGS.toBuilder()
+          .showdownRevealMilliseconds(revealMillis != null ? revealMillis : 0)
+          .build();
     }
 
     @Override

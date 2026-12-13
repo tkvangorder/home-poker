@@ -10,18 +10,22 @@ import lombok.Builder;
  * @param saveIntervalSeconds The interval at which the game state is saved
  * @param seatingTimeSeconds The number of seconds (prior to the start of the game) that players can join the game
  * @param actionTimeSeconds The number of seconds that players have to make an action when it is their turn
+ * @param showdownRevealMilliseconds At a showdown, the pause before each hand is turned face up and before the pots are awarded. 0 runs the whole showdown in one tick.
  * @param reviewHandTimeSeconds The number of seconds that players have to review hand results (and show their cards)
+ * @param showCardsReviewSeconds When a player shows cards by choice during the review, the review lasts at least this many more seconds, so the table can read them and answer with their own
  * @param predealTimeSeconds The number of seconds a table holds the next deal for busted players to rebuy before they lose their seats
  * @param disconnectGraceSeconds Seconds a player can be disconnected before being auto-removed from the game
  */
-@Builder
+@Builder(toBuilder = true)
 public record GameSettings(
     boolean isTwoBoardGame,
     int numberOfSeats,
     int saveIntervalSeconds,
     int seatingTimeSeconds,
     int actionTimeSeconds,
+    int showdownRevealMilliseconds,
     int reviewHandTimeSeconds,
+    int showCardsReviewSeconds,
     int predealTimeSeconds,
     int tableMergeGraceSeconds,
     int disconnectGraceSeconds,
@@ -35,7 +39,9 @@ public record GameSettings(
       .saveIntervalSeconds(5)
       .seatingTimeSeconds(60)
       .actionTimeSeconds(30)
-      .reviewHandTimeSeconds(8)
+      .showdownRevealMilliseconds(1500)
+      .reviewHandTimeSeconds(12)
+      .showCardsReviewSeconds(6)
       .predealTimeSeconds(30)
       .tableMergeGraceSeconds(60)
       .disconnectGraceSeconds(120)

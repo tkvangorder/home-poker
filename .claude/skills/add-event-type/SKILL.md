@@ -65,10 +65,10 @@ Then:
 
 ## Step 4: Hole-card safety (MANDATORY if the event carries seat, table, or card data)
 
-- A `Table`/`Seat` sent to a user must go through `TableManager.sanitizeTable(table, userId)`, which strips `cards` and `pendingIntent` from seats the user doesn't own.
+- A `Table`/`Seat` sent to a user must go through `TableManager.sanitizeTable(table, userId)`, which strips `pendingIntent`, and every hole card that is not face up (`SeatCard.showCard`), from seats the user doesn't own.
 - A private per-player payload (like hole cards) must implement `UserEvent` so delivery is scoped to `userId()`.
-- A broadcast event must never carry any player's hole cards. The only exception is the admin debug-view warning (see CLAUDE.md).
-- Add a test that captures what a **non-owner** user receives and asserts foreign seats have `cards == null` and `pendingIntent == null`. Use the `test-game-scenario` skill.
+- A broadcast event must never carry a hole card that is not face up. `CardsShown` is the one event that carries face-up cards (shown by the showdown or by their owner); don't add another. The admin debug-view warning rules are in CLAUDE.md.
+- Add a test that captures what a **non-owner** user receives and asserts foreign seats have no face-down card (`cards == null` during play) and `pendingIntent == null`. Use the `test-game-scenario` skill; `ShowdownRevealTest` is the model.
 - Afterwards, consider running the `hole-card-auditor` agent.
 
 ## Step 5: Run

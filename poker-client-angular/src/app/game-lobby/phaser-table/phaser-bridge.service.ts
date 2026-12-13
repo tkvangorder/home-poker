@@ -1,4 +1,4 @@
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Subject } from 'rxjs';
 import { TableState, PlayerState } from '../../game/game-state.service';
 import { AmountDisplay } from '../action-panel/bet-format';
 
@@ -11,6 +11,16 @@ export class PhaserBridgeService {
 
   /** The player's "show amounts in" setting: dollars, big blinds or both. */
   readonly amountDisplay$ = new BehaviorSubject<AmountDisplay>('DOLLARS');
+
+  /**
+   * The player asked to show hole cards to the table: the card indexes (0 and/or 1) they
+   * tapped. The one thing that flows from the table back to Angular.
+   */
+  readonly showCards$ = new Subject<number[]>();
+
+  requestShowCards(cardIndexes: number[]): void {
+    this.showCards$.next(cardIndexes);
+  }
 
   updateAmountDisplay(display: AmountDisplay): void {
     if (display !== this.amountDisplay$.value) this.amountDisplay$.next(display);
@@ -41,5 +51,6 @@ export class PhaserBridgeService {
     this.currentUserId$.complete();
     this.pictures$.complete();
     this.amountDisplay$.complete();
+    this.showCards$.complete();
   }
 }
