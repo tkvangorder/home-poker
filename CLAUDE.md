@@ -98,6 +98,8 @@ The server's own settings live under `poker` and are bound to one class, `PokerP
 
 **Never expose another player's hole cards or intents.** Table/seat state sent to a user must strip `pendingIntent`, and every hole card that is not face up, from other players' seats (see `TableManager.sanitizeTable()`). A card is face up (`SeatCard.showCard`) only when the showdown had to show that hand or its owner chose to show that card; `CardsShown` is the one broadcast event that carries hole cards, and only those. Private per-player data must travel in a `UserEvent`. Any new event or DTO touching seat data must preserve this, and must come with a test that asserts it. The `hole-card-auditor` agent audits these paths.
 
+**Never log hole cards**, at any log level or under any profile, including `local`. Log an event's type and IDs, never the event itself.
+
 **Never expose another user's contact details.** Email, phone and roles go only to the user themselves or to an admin. `Player.user` and `CashGameDetails.owner` leave them out when serialized; any new DTO or event that carries a `User` must do the same.
 
 **Admin visibility must be announced.** Any feature that lets an admin see hidden cards must broadcast a warning to all connected clients. Today that means admin hand replay: viewing a hand from a game that isn't finished emits `AdminViewingReplay`.

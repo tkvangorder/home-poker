@@ -188,7 +188,7 @@ In `/opt/poker/.env`, owned by root and readable only by root (`chmod 600`). Com
 | `TUNNEL_TOKEN` | cloudflared | From Terraform. Whoever has it can run our tunnel |
 | `IMAGE_TAG` | (Compose) | The commit to run |
 
-- `SPRING_PROFILES_ACTIVE` must **not** be set. The `local` profile uses public passwords and logs every player's hole cards.
+- `SPRING_PROFILES_ACTIVE` must **not** be set. The `local` profile uses public passwords.
 - `POKER_RECORDING_RETENTION` is optional (default `90d`).
 - The R2 token for backups is limited to the backup bucket and kept in its own root-only file, as only the backup job uses it.
 

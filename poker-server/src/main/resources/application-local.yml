@@ -2,7 +2,7 @@
 # These values are public. A deployed server must not use this profile; it sets
 # POKER_SECURITY_ADMINUSERS and POKER_SECURITY_PASSCODE instead.
 
-# Logs every command and event, including all players' hole cards.
+# Logs every command, and which events were sent. Hole cards are never logged, at any level.
 logging:
   level:
     org.homepoker.game: debug

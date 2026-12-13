@@ -1,7 +1,6 @@
 logging:
   level:
-    # Never set org.homepoker.game to debug on a server people play on: it logs all players' hole cards.
-    # The "local" profile does, for development.
+    # The "local" profile also logs every command and event of a game (org.homepoker.game: debug).
     ROOT: info
 poker:
   security:

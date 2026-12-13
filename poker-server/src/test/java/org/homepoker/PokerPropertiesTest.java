@@ -83,7 +83,7 @@ class PokerPropertiesTest {
     });
   }
 
-  /** At debug level the game loop logs every event, so whoever reads the log sees all the hole cards. */
+  /** At debug level the game loop logs every command and event, which is too much for a real server. */
   @Test
   void onlyTheLocalProfileLogsTheGameLoopInDetail() {
     Map<String, Object> required = Map.of("POKER_SECURITY_ADMINUSERS", "alice", "POKER_SECURITY_PASSCODE", "secret");
