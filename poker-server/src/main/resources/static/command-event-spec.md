@@ -1214,7 +1214,7 @@ The things a player can throw with `ThrowItem`. The wire format is the enum name
 
 | Field        | Type         | Nullable | Description                              |
 |--------------|--------------|----------|------------------------------------------|
-| `user`       | User         | No       | The user associated with this player     |
+| `user`       | User         | No       | The user: `id`, `name` and `alias` only  |
 | `status`     | PlayerStatus | No       | Current player status                    |
 | `chipCount`  | int          | No       | Player's current chip count              |
 | `buyInTotal` | int          | No       | Total chips bought in                    |

@@ -1,6 +1,6 @@
 import { AuthenticatedUserReponse } from './rest-client-models';
 import { RegisterUserRequest } from '../user/user-models';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import {
   CashGameConfiguration,
@@ -43,8 +43,7 @@ export class PokerRestClient {
 
   getGame(gameId: string) {
     return this.httpClient.get<CashGameDetails>(
-      `${this.baseUrl}/cash-games/${gameId}`,
-      { params: new HttpParams().set('gameId', gameId) }
+      `${this.baseUrl}/cash-games/${gameId}`
     );
   }
 
@@ -58,15 +57,13 @@ export class PokerRestClient {
   updateGame(gameId: string, cashGameConfiguration: CashGameConfiguration) {
     return this.httpClient.post<CashGameDetails>(
       `${this.baseUrl}/cash-games/${gameId}/update`,
-      cashGameConfiguration,
-      { params: new HttpParams().set('gameId', gameId) }
+      cashGameConfiguration
     );
   }
 
   deleteGame(gameId: string) {
     return this.httpClient.delete<void>(
-      `${this.baseUrl}/cash-games/${gameId}`,
-      { params: new HttpParams().set('gameId', gameId) }
+      `${this.baseUrl}/cash-games/${gameId}`
     );
   }
 

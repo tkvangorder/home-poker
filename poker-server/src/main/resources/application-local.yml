@@ -1,0 +1,8 @@
+# Development defaults, active only under the "local" profile (`bootRun` turns it on).
+# These values are public. A deployed server must not use this profile; it sets
+# POKER_SECURITY_ADMINUSERS and POKER_SECURITY_PASSCODE instead.
+poker:
+  security:
+    admin-users:
+      - admin
+    passcode: 1234

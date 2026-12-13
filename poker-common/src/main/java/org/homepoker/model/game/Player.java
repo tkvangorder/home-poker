@@ -1,6 +1,7 @@
 package org.homepoker.model.game;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Builder;
 import lombok.Data;
@@ -19,7 +20,12 @@ import java.time.Instant;
 @Builder
 @Accessors(fluent = true)
 public final class Player {
+  /**
+   * Players are sent to everyone in the game (snapshots, table seats, game details), so the
+   * user's contact details and roles are never serialized from here.
+   */
   @JsonProperty
+  @JsonIgnoreProperties(value = {"password", "email", "phone", "roles"}, allowSetters = true)
   private final User user;
   @JsonProperty
   private PlayerStatus status;

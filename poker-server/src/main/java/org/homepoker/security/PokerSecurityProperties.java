@@ -38,8 +38,8 @@ public class PokerSecurityProperties {
 
 
   public PokerSecurityProperties(List<String> adminUsers, String passcode, @Nullable Duration jwtExpiration, @Nullable String jwtVerificationKey) {
-    Assert.notEmpty(adminUsers, "At least one admin user must be defined for the server.");
-    Assert.hasText(passcode, "The server passcode cannot be empty!");
+    Assert.notEmpty(adminUsers, "At least one admin user must be defined for the server: set POKER_SECURITY_ADMINUSERS, or use the 'local' profile for development.");
+    Assert.hasText(passcode, "The registration passcode must be defined for the server: set POKER_SECURITY_PASSCODE, or use the 'local' profile for development.");
     this.adminUsers = adminUsers;
     this.passcode = passcode;
     this.jwtExpiration = jwtExpiration;

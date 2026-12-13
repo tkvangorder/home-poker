@@ -3,12 +3,14 @@ package org.homepoker.game.cash;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.homepoker.lib.exception.ResourceNotFound;
+import org.homepoker.lib.exception.SecurityException;
 import org.homepoker.lib.exception.ValidationException;
 import org.homepoker.game.*;
 import org.homepoker.lib.util.DateTimeUtils;
 import org.homepoker.model.game.*;
 import org.homepoker.model.game.cash.CashGame;
 import org.homepoker.model.game.cash.CashGameDetails;
+import org.homepoker.model.user.User;
 import org.homepoker.recording.EventRecorderService;
 import org.homepoker.security.SecurityUtilities;
 import org.homepoker.threading.VirtualThreadManager;
@@ -213,20 +215,25 @@ public class CashGameService {
   }
 
   /**
-   * Update an existing game.
+   * Update an existing game. Only the game's owner or an admin may do this, and the game
+   * keeps its owner: any owner in {@code details} is ignored.
    *
    * @param details The game details to be applied to the game.
+   * @param requester The user asking for the update.
    * @return The updated game state.
+   * @throws SecurityException If the requester is neither the owner nor an admin
    * @throws ValidationException If the game does not exist or a validation error occurs
    */
-  public CashGameDetails updateGameDetails(final CashGameDetails details) {
+  public CashGameDetails updateGameDetails(final CashGameDetails details, User requester) {
 
     CashGame game = gameRepository.findById(details.id()).orElseThrow(
         () -> new ResourceNotFound("The cash game [" + details.id() + "] does not exist.")
     );
 
-    //Find the game by ID
-    return CashGameService.gameToGameDetails(gameRepository.save(applyDetailsToGame(game, details)));
+    requireOwnerOrAdmin(game, requester);
+
+    return CashGameService.gameToGameDetails(
+        gameRepository.save(applyDetailsToGame(game, details.withOwner(game.owner()))));
   }
 
   /**
@@ -245,13 +252,25 @@ public class CashGameService {
   }
 
   /**
-   * Delete an existing game.
+   * Delete an existing game. Only the game's owner or an admin may do this.
    *
    * @param gameId The ID of the game
-   * @throws ValidationException If the game cannot be deleted.
+   * @param requester The user asking for the deletion.
+   * @throws ResourceNotFound If the game does not exist
+   * @throws SecurityException If the requester is neither the owner nor an admin
    */
-  public void deleteGame(String gameId) {
+  public void deleteGame(String gameId, User requester) {
+    CashGame game = gameRepository.findById(gameId).orElseThrow(
+        () -> new ResourceNotFound("The cash game [" + gameId + "] does not exist.")
+    );
+    requireOwnerOrAdmin(game, requester);
     gameRepository.deleteById(gameId);
+  }
+
+  private static void requireOwnerOrAdmin(CashGame game, User requester) {
+    if (!SecurityUtilities.userIsAdmin(requester) && !requester.id().equals(game.owner().id())) {
+      throw new SecurityException("Access Denied");
+    }
   }
 
   /**

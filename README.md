@@ -22,8 +22,24 @@ project provides a docker-compose file for starting up a mongo server within a d
 1. Ensure docker or podman are installed and running on your machine
 2. Start the Mongo database (from the root directory of the poker-server) via `docker-compose up`
 3. Build and run the server (from the root directory) via `./gradlew :poker-server:bootRun`. The first run downloads Node and builds the Angular client; open `http://localhost:8080/` for the UI.
-4. Register an admin user using the rest endpoint `http://localhost:8080/auth/register`. The app uses a primitive
-   configuration in `src/main/resources/application.yml` to denote which IDs are admins.
+4. Register an admin user using the rest endpoint `http://localhost:8080/auth/register`. `bootRun` uses the `local`
+   Spring profile, whose defaults (`poker-server/src/main/resources/application-local.yml`) are the admin login ID
+   `admin` and the registration passcode `1234`. To run the server another way (an IDE or the jar) for development,
+   set `SPRING_PROFILES_ACTIVE=local`.
+
+### Configuring a deployed server
+
+The server will not start until both of these environment variables are set. Do not use the `local` profile: its values
+are public.
+
+| Variable                    | Meaning                                                              |
+|-----------------------------|----------------------------------------------------------------------|
+| `POKER_SECURITY_ADMINUSERS` | Login IDs that are admins, separated by commas                       |
+| `POKER_SECURITY_PASSCODE`   | The passcode a person must give to register; use a long random value |
+
+**Register the admin accounts yourself before sharing the passcode.** Whoever registers an admin login ID first becomes
+that admin. The role is given at registration and stored with the user, so changing the list later does not change
+accounts that already exist.
 
 ## Angular client
 

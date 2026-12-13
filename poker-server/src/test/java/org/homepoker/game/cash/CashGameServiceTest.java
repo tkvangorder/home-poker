@@ -166,7 +166,7 @@ public class CashGameServiceTest extends BaseIntegrationTest {
       assertThat(gameDetails.smallBlind()).isEqualTo(25);
       assertThat(gameDetails.bigBlind()).isEqualTo(50);
 
-      CashGameDetails updatedDetails = cashGameService.updateGameDetails(details.withSmallBlind(100).withBigBlind(200));
+      CashGameDetails updatedDetails = cashGameService.updateGameDetails(details.withSmallBlind(100).withBigBlind(200), user);
 
       assertThat(updatedDetails.startTime()).isEqualTo(game1Start);
       assertThat(updatedDetails.smallBlind()).isEqualTo(100);
@@ -184,7 +184,7 @@ public class CashGameServiceTest extends BaseIntegrationTest {
     User user = createUser(TestDataHelper.fred());
 
     CashGameDetails details = TestDataHelper.cashGameDetails("Test Game 1", user).withId("123");
-    assertThatThrownBy(() -> cashGameService.updateGameDetails(details))
+    assertThatThrownBy(() -> cashGameService.updateGameDetails(details, user))
         .isInstanceOf(ResourceNotFound.class);
   }
 
