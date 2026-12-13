@@ -69,32 +69,35 @@ public class CashGameController {
       @ApiResponse(responseCode = "401", description = "Not authenticated"),
       @ApiResponse(responseCode = "404", description = "Game not found")
   })
-  CashGameDetails getGameDetails(@Parameter(description = "ID of the game") @RequestParam String gameId) {
+  CashGameDetails getGameDetails(@Parameter(description = "ID of the game") @PathVariable String gameId) {
     return gameServer.getGameDetails(gameId);
   }
 
   @DeleteMapping("/{gameId}")
-  @Operation(summary = "Delete a cash game", description = "Permanently delete a cash game.")
+  @Operation(summary = "Delete a cash game", description = "Permanently delete a cash game. Only the game's owner or an admin can do this.")
   @ApiResponses({
       @ApiResponse(responseCode = "200", description = "Game deleted successfully"),
       @ApiResponse(responseCode = "401", description = "Not authenticated"),
+      @ApiResponse(responseCode = "403", description = "Not the game's owner or an admin"),
       @ApiResponse(responseCode = "404", description = "Game not found")
   })
-  void deleteGame(@Parameter(description = "ID of the game to delete") @RequestParam String gameId) {
-    gameServer.deleteGame(gameId);
+  void deleteGame(@Parameter(description = "ID of the game to delete") @PathVariable String gameId,
+      @AuthenticationPrincipal PokerUserDetails user) {
+    gameServer.deleteGame(gameId, user.toUser());
   }
 
   @PostMapping("/{gameId}/update")
-  @Operation(summary = "Update cash game details", description = "Update the configuration of an existing cash game.")
+  @Operation(summary = "Update cash game details", description = "Update the configuration of an existing cash game. Only the game's owner or an admin can do this; the owner does not change.")
   @ApiResponses({
       @ApiResponse(responseCode = "200", description = "Game updated successfully"),
       @ApiResponse(responseCode = "400", description = "Invalid game configuration"),
       @ApiResponse(responseCode = "401", description = "Not authenticated"),
+      @ApiResponse(responseCode = "403", description = "Not the game's owner or an admin"),
       @ApiResponse(responseCode = "404", description = "Game not found")
   })
   CashGameDetails updateGameDetails(
       @RequestBody CashGameConfiguration configuration,
-      @Parameter(description = "ID of the game to update") @RequestParam String gameId,
+      @Parameter(description = "ID of the game to update") @PathVariable String gameId,
       @AuthenticationPrincipal PokerUserDetails user) {
     return gameServer.updateGameDetails(
         CashGameDetails.builder()
@@ -105,8 +108,8 @@ public class CashGameController {
             .smallBlind(configuration.smallBlind())
             .bigBlind(configuration.bigBlind())
             .maxBuyIn(configuration.maxBuyIn())
-            .owner(user.toUser())
-            .build());
+            .build(),
+        user.toUser());
   }
 
   private void handleGameEventError(PokerEvent event) {

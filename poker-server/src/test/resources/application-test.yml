@@ -8,3 +8,4 @@ poker:
     adminUsers:
       - admin
       - testAdmin
+    passcode: test-passcode

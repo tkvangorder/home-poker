@@ -6,11 +6,10 @@ logging:
         game: debug
 poker:
   security:
-    # This is a list of login IDs that are granted admin privileges.
-    admin-users:
-      - admin
-    # The passcode that is required to register a new user (The recommendation is to use an environment variable for this value)
-    passcode: 1234
+    # The admin login IDs and the registration passcode have no defaults: the server will not start without them.
+    # Set them with the environment variables POKER_SECURITY_ADMINUSERS (comma-separated) and POKER_SECURITY_PASSCODE.
+    # For development, the "local" profile supplies both (application-local.yml).
+
     # The expiration time for issued JWT tokens
     jwt-expiration: 10h
 

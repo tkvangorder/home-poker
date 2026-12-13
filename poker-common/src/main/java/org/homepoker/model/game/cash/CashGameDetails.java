@@ -1,5 +1,6 @@
 package org.homepoker.model.game.cash;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.Builder;
 import lombok.With;
 import org.homepoker.model.game.GameStatus;
@@ -13,6 +14,8 @@ import java.util.List;
 
 /**
  * The game configuration is used to set the parameters for a given poker game.
+ * <p>
+ * Any signed-in user can read these, so the owner's contact details and roles are never serialized.
  *
  * @author tyler.vangorder
  */
@@ -26,6 +29,7 @@ public record CashGameDetails(
     @Nullable
     Instant startTime,
     Integer maxBuyIn,
+    @JsonIgnoreProperties(value = {"password", "email", "phone", "roles"}, allowSetters = true)
     User owner,
     Integer smallBlind,
     @Nullable

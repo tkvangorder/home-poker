@@ -132,6 +132,15 @@ A forensic, god-view recording of every event, for admins to review hands.
 - **A player can turn them off** ("Emotes and throwables" in the table settings, `showAntics`). Hidden means nothing is drawn and the menu does not open; the events still arrive and are dropped.
 - **Not built:** sounds, a "favourites" choice for when the lists outgrow one ring each, and a log line in the messages panel.
 
+### Who may see and change what
+
+- **Admin users and the registration passcode have no default** in `application.yml`. The repository is public, so a default would let anyone register the admin account on a deployed server. A server without them does not start. Development values live in `application-local.yml`.
+- **Profiles:** a user changes their own; an admin changes anyone's. The user ID in the path decides both who is checked and who is changed.
+- **Games:** the owner or an admin may update or delete one (`CashGameService.requireOwnerOrAdmin()`). An update never changes the owner.
+- **Contact details stay private.** Other players see a user's ID, name and alias. Email, phone and roles are dropped by a Jackson annotation on `Player.user` and `CashGameDetails.owner` rather than by each caller, so every snapshot and response that carries a player is covered, including future ones.
+  - MongoDB mapping does not use Jackson, so stored games are unaffected. Event recordings do, so they leave contact details out too.
+- **User search is admin only**, because its results include contact details.
+
 ### Deterministic decks and pot-distribution tests
 
 - **`Deck(List<Card>)`** is a production constructor that skips shuffling.
