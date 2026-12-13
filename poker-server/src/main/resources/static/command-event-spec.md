@@ -86,7 +86,18 @@ The server closes the socket when a client goes over one of these. They are well
 | Messages per user, over all their sockets | 40 at once, then 10 per second. Connecting counts as one. | 1008 |
 | Open sockets per user, over all games | 5. Opening another closes the **oldest**. | 1008 |
 
-A client should not reconnect automatically after a 1008 close.
+A client should not reconnect automatically after a 1008 or 1009 close.
+
+### Heartbeat and Reconnecting
+
+The server sends a WebSocket **ping** every 25 seconds. Browsers and most WebSocket libraries answer by themselves. A socket that leaves two pings in a row unanswered is closed with code 4500.
+
+After any close other than 1008 or 1009, including a server restart, a client should reconnect, waiting longer between attempts. Once connected again it should:
+
+- send `GetGameState`, as events sent in the meantime are not repeated and sequence numbers start over after a server restart;
+- **not** resend commands from before the connection was lost. By then they could apply to a different turn or hand.
+
+After a server restart a hand carries on where it was, and the player to act gets a full action timer (a new `actionDeadline` in `TableSnapshot`).
 
 ### JavaScript Example
 

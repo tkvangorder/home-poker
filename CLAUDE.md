@@ -87,6 +87,8 @@ cd poker-client-angular && npm test         # same tests, direct
 
 ## Configuration
 
+The server's own settings live under `poker` and are bound to one class, `PokerProperties` (`security`, `recording`, `websocket`). Add new settings there, with their defaults; do not inject properties with `@Value`.
+
 - `poker-server/src/main/resources/application.yml` — Production config (logging, JWT expiration). Admin users and the registration passcode have no default: a deployed server must set `POKER_SECURITY_ADMINUSERS` and `POKER_SECURITY_PASSCODE` or it will not start. A hook asks for confirmation before any edit to this file.
 - `poker-server/src/main/resources/application-local.yml` — Development defaults for those two, plus Swagger and the Angular dev server's WebSocket origin, under the `local` profile. `bootRun` activates it unless `SPRING_PROFILES_ACTIVE` is set.
 - `poker-server/src/test/resources/application-test.yml` — Test overrides (single-thread mode, test admin users)

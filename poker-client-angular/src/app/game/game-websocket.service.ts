@@ -1,12 +1,23 @@
 import { Injectable } from '@angular/core';
 import { webSocket, WebSocketSubject } from 'rxjs/webSocket';
-import { Observable, Subject, timer, EMPTY } from 'rxjs';
-import { catchError, retry, tap } from 'rxjs/operators';
+import { Observable, Subject, defer, timer, throwError, EMPTY } from 'rxjs';
+import { catchError, concatWith, retry, tap } from 'rxjs/operators';
 import { UserService } from '../user/user-service';
 import { GameEvent } from './game-events';
 import { GameCommand } from './game-commands';
 
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
+
+/**
+ * Close codes after which the server does not want this client back: it broke a rule (1008) or
+ * sent a message that was too long (1009). After any other close, such as a server restart, the
+ * client reconnects.
+ */
+const FINAL_CLOSE_CODES = [1008, 1009];
+
+/** Waits of 1, 2, 4, then 5 seconds: about two minutes in all, as long as the server keeps the seat. */
+const MAX_RETRIES = 25;
+const MAX_RETRY_DELAY_MS = 5000;
 
 @Injectable({
   providedIn: 'root',
@@ -15,6 +26,7 @@ export class GameWebSocketService {
   // Use `any` internally since WebSocketSubject is bidirectional but we
   // send GameCommand and receive GameEvent as different shapes.
   private socket$: WebSocketSubject<any> | null = null;
+  private open = false;
   private connectionStatus$ = new Subject<ConnectionStatus>();
 
   constructor(private userService: UserService) {}
@@ -45,26 +57,48 @@ export class GameWebSocketService {
 
     const url = this.buildSocketUrl(gameId, user.token);
 
-    this.socket$ = webSocket({
+    let closeCode: number | null = null;
+
+    const socket$: WebSocketSubject<any> = webSocket({
       url,
       openObserver: {
-        next: () => this.connectionStatus$.next('connected'),
+        next: () => {
+          this.open = true;
+          this.connectionStatus$.next('connected');
+        },
       },
       closeObserver: {
-        next: () => this.connectionStatus$.next('disconnected'),
+        next: (event) => {
+          closeCode = event.code;
+          // A socket we replaced may report its close after the new one is open.
+          if (this.socket$ === socket$ || this.socket$ === null) {
+            this.open = false;
+            this.connectionStatus$.next('disconnected');
+          }
+        },
       },
     });
+    this.socket$ = socket$;
 
-    return (this.socket$ as Observable<GameEvent>).pipe(
+    // A clean close completes the stream, which retry() would take as the end.
+    const reconnectAfterClose$ = defer(() =>
+      this.socket$ === socket$ && !FINAL_CLOSE_CODES.includes(closeCode ?? 0)
+        ? throwError(() => new Error(`The server closed the socket (${closeCode})`))
+        : EMPTY
+    );
+
+    return (socket$ as Observable<GameEvent>).pipe(
+      concatWith(reconnectAfterClose$),
       tap({
         error: () => this.connectionStatus$.next('error'),
       }),
       retry({
-        count: 5,
+        count: MAX_RETRIES,
+        // Start counting again once connected, or a long evening would use the retries up.
+        resetOnSuccess: true,
         delay: (_error, retryCount) => {
           this.connectionStatus$.next('connecting');
-          const delayMs = Math.min(1000 * Math.pow(2, retryCount), 30000);
-          return timer(delayMs);
+          return timer(Math.min(1000 * Math.pow(2, retryCount - 1), MAX_RETRY_DELAY_MS));
         },
       }),
       catchError(() => {
@@ -74,8 +108,12 @@ export class GameWebSocketService {
     );
   }
 
+  /**
+   * Does nothing while the socket is down. The socket would otherwise hold the command back and
+   * send it on reconnecting, when a fold meant for one hand could land in the next.
+   */
   sendCommand(command: GameCommand): void {
-    if (this.socket$) {
+    if (this.socket$ && this.open) {
       this.socket$.next(command);
     }
   }
@@ -84,6 +122,7 @@ export class GameWebSocketService {
     if (this.socket$) {
       this.socket$.complete();
       this.socket$ = null;
+      this.open = false;
       this.connectionStatus$.next('disconnected');
     }
   }

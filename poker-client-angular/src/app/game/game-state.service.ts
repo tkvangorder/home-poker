@@ -1,6 +1,6 @@
 import { inject, Injectable, OnDestroy } from '@angular/core';
 import { BehaviorSubject, Observable, Subject, Subscription } from 'rxjs';
-import { distinctUntilChanged, filter, map, take } from 'rxjs/operators';
+import { distinctUntilChanged, filter, map } from 'rxjs/operators';
 import { Card, CardSuit, CardValue } from '../poker/poker-models';
 import { GameStatus, Pot, SeatStatus, TableStatus } from './game-models';
 import { GameWebSocketService } from './game-websocket.service';
@@ -171,17 +171,23 @@ export class GameStateService implements OnDestroy {
 
     // Subscribe to connection status BEFORE connecting so we don't miss the
     // 'connected' event (connectionStatus$ is a plain Subject).
+    let joined = false;
     this.statusSubscription = this.webSocketService
       .getConnectionStatus()
       .pipe(
-        filter((status) => status === 'connected'),
-        take(1)
+        filter((status) => status === 'connected')
       )
       .subscribe(() => {
-        this.webSocketService.sendCommand({
-          commandId: 'join-game',
-          gameId,
-        });
+        // Join only the first time. After a reconnect the player is still in the game, or was
+        // removed from it, and an open browser tab should not put them back. The game state is
+        // fetched every time, as it may have changed while the socket was down.
+        if (!joined) {
+          joined = true;
+          this.webSocketService.sendCommand({
+            commandId: 'join-game',
+            gameId,
+          });
+        }
         this.webSocketService.sendCommand({
           commandId: 'get-game-state',
           gameId,

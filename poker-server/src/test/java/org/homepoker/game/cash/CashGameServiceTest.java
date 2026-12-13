@@ -77,6 +77,35 @@ public class CashGameServiceTest extends BaseIntegrationTest {
   }
 
   @Test
+  public void aPlayerWithADotInTheirLoginIdCanBeInAGame() {
+    User user = createUser(TestDataHelper.user("jane.doe@example.com", "password", "Jane"));
+    String gameId = cashGameService.createGame(TestDataHelper.cashGameDetails("Dots", user)).id();
+    try {
+      assertThat(cashGameRepository.findById(gameId).orElseThrow().players()).containsOnlyKeys(user.id());
+    } finally {
+      cashGameRepository.deleteAll();
+    }
+  }
+
+  @Test
+  public void shutdownSavesWhatIsInMemory() {
+    User user = createUser(TestDataHelper.fred());
+    String gameId = cashGameService.createGame(TestDataHelper.cashGameDetails("Shutdown", user)).id();
+    try {
+      cashGameService.getGameManger(gameId).getGameForTest().players().get(user.id()).chipCount(1234);
+
+      cashGameService.shutdown();
+
+      assertThat(cashGameRepository.findById(gameId).orElseThrow().players().get(user.id()).chipCount())
+          .isEqualTo(1234);
+    } finally {
+      // A stopped manager never ticks again, so the next test needs a new one.
+      cashGameService.getGameManagerMap().clear();
+      cashGameRepository.deleteAll();
+    }
+  }
+
+  @Test
   public void findGames() {
 
     User user = createUser(TestDataHelper.fred());

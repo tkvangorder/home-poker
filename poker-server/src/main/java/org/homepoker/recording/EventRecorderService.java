@@ -3,13 +3,13 @@ package org.homepoker.recording;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
+import org.homepoker.PokerProperties;
 import org.homepoker.game.cash.CashGameRepository;
 import org.homepoker.game.cash.CashGameService;
 import org.homepoker.model.game.GameCriteria;
 import org.homepoker.model.game.GameStatus;
 import org.homepoker.model.game.Table;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
@@ -67,12 +67,12 @@ public class EventRecorderService {
       CashGameRepository cashGameRepository,
       @Lazy CashGameService cashGameService,
       ObjectMapper webSocketObjectMapper,
-      @Value("${poker.recording.queue-capacity:10000}") int queueCapacity) {
+      PokerProperties properties) {
     this.repository = repository;
     this.cashGameRepository = cashGameRepository;
     this.cashGameService = cashGameService;
     this.objectMapper = webSocketObjectMapper;
-    this.queueCapacity = queueCapacity;
+    this.queueCapacity = properties.recording().queueCapacity();
     this.queue = new LinkedBlockingQueue<>(queueCapacity);
   }
 

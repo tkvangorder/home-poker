@@ -100,6 +100,20 @@ describe('GameStateService', () => {
     return result;
   }
 
+  describe('connecting', () => {
+    const ids = () => ws.sentCommands.map((c) => (c as { commandId: string }).commandId);
+
+    it('joins once, but fetches the game state again after every reconnect', () => {
+      ws.status$.next('connected');
+      expect(ids()).toEqual(['join-game', 'get-game-state']);
+
+      ws.status$.next('disconnected');
+      ws.status$.next('connecting');
+      ws.status$.next('connected');
+      expect(ids()).toEqual(['join-game', 'get-game-state', 'get-game-state']);
+    });
+  });
+
   describe('player-acted', () => {
     it('updates the seat currentBetAmount based on the chip-count delta', () => {
       ws.events$.next(

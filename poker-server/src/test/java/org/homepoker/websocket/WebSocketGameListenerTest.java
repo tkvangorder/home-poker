@@ -10,7 +10,9 @@ import org.homepoker.model.event.user.UserMessage;
 import org.homepoker.model.user.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.handler.SessionLimitExceededException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -18,7 +20,12 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 
 class WebSocketGameListenerTest {
 
@@ -125,5 +132,18 @@ class WebSocketGameListenerTest {
         .exception(new RuntimeException("test"))
         .build();
     assertThat(listener.acceptsEvent(event)).isFalse();
+  }
+
+  /** An exception here would stop the game loop from sending the event to the other players. */
+  @Test
+  void onEvent_socketTooSlow_closesItWithoutDisturbingTheGameLoop() throws Exception {
+    WebSocketSession session = mock(WebSocketSession.class);
+    doThrow(new SessionLimitExceededException("too slow", CloseStatus.SESSION_NOT_RELIABLE))
+        .when(session).sendMessage(any());
+    WebSocketGameListener slow = new WebSocketGameListener(ALICE, session, JsonMapper.builder().build());
+
+    assertThatCode(() -> slow.onEvent(new GameMessage(Instant.now(), 1L, "game1", "Hello"))).doesNotThrowAnyException();
+
+    verify(session, timeout(5_000)).close(CloseStatus.SESSION_NOT_RELIABLE);
   }
 }

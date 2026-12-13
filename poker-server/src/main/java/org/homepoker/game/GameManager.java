@@ -23,9 +23,11 @@ import org.homepoker.security.SecurityUtilities;
 import org.homepoker.user.SystemUsers;
 import org.homepoker.user.UserManager;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
@@ -41,10 +43,10 @@ public abstract class GameManager<T extends Game<T>> {
   private final ConcurrentLinkedQueue<GameCommand> pendingCommands = new ConcurrentLinkedQueue<>();
 
   /**
-   * For now, using an immutable list of listeners. If there are concerns about performance or a need to find listeners
-   * pinned to a specific user, we can use a map for faster lookups.
+   * Sockets connect and disconnect on their own threads while the game loop is sending events, so this list must
+   * tolerate changes during iteration.
    */
-  private final List<GameListener> gameListeners = new ArrayList<>();
+  private final List<GameListener> gameListeners = new CopyOnWriteArrayList<>();
 
   /**
    * Active-listener ref count keyed by userId. Mutated only on the game-loop thread,
@@ -141,10 +143,42 @@ public abstract class GameManager<T extends Game<T>> {
       }
     }
 
+    resumeAfterRestart(game);
+
     // Create table managers for any existing tables (handles persistence reload + deck recovery)
     for (Table table : game.tables().values()) {
       tableManagers.put(table.id(), createTableManagerForExistingTable(table));
     }
+  }
+
+  /**
+   * Makes up for what a stored game loses while the server is down: time, and a pause that was
+   * still waiting for hands to finish.
+   */
+  private void resumeAfterRestart(T game) {
+    Instant now = Instant.now();
+    for (Table table : game.tables().values()) {
+      // Nobody could act while the server was down, and everyone has yet to reconnect. Without a
+      // fresh timer the player to act would be timed out by the first tick.
+      if (table.actionDeadline() != null) {
+        table.actionDeadline(latest(table.actionDeadline(), now.plusSeconds(gameSettings.actionTimeSeconds())));
+      }
+      if (table.rebuyDeadline() != null) {
+        table.rebuyDeadline(latest(table.rebuyDeadline(), now.plusSeconds(gameSettings.predealTimeSeconds())));
+      }
+    }
+
+    // The tables of an active game only stop because a pause or an end was asked for, and that
+    // request is not stored. Without it the game would stay active with no table playing. An end
+    // comes back as a pause, from which an admin can end the game or resume it.
+    if (game.status() == GameStatus.ACTIVE && !game.tables().isEmpty()
+        && game.tables().values().stream().noneMatch(table -> table.status() == Table.Status.PLAYING)) {
+      pauseGameRequested = true;
+    }
+  }
+
+  private static Instant latest(Instant a, Instant b) {
+    return a.isAfter(b) ? a : b;
   }
 
   /**
@@ -184,9 +218,8 @@ public abstract class GameManager<T extends Game<T>> {
     }
 
     int removed = 0;
-    for (Iterator<GameListener> it = gameListeners.iterator(); it.hasNext(); ) {
-      if (userId.equals(it.next().userId())) {
-        it.remove();
+    for (GameListener listener : gameListeners) {
+      if (userId.equals(listener.userId()) && gameListeners.remove(listener)) {
         removed++;
       }
     }
@@ -366,6 +399,27 @@ public abstract class GameManager<T extends Game<T>> {
    */
   public final T saveGame() {
     return persistGameState(game);
+  }
+
+  /**
+   * Stops this game for good and saves it, so a restarted server carries on from exactly what the
+   * players last saw. Commands that have not been processed yet are dropped.
+   *
+   * @param timeout How long to wait for a tick that is still running
+   * @return false if that tick did not finish in time. The game is then not saved, as its state may be half changed;
+   * the last periodic save stands.
+   */
+  public final boolean stopAndSave(Duration timeout) throws InterruptedException {
+    long deadline = System.nanoTime() + timeout.toNanos();
+    // The lock is never released: that is what stops any later tick.
+    while (!tickLock.compareAndSet(false, true)) {
+      if (System.nanoTime() >= deadline) {
+        return false;
+      }
+      Thread.sleep(10);
+    }
+    game = saveGame();
+    return true;
   }
 
   protected GameSettings gameSettings() {

@@ -10,6 +10,7 @@ import org.homepoker.security.PokerUserDetails;
 import org.homepoker.security.RateLimiter;
 import org.homepoker.model.user.User;
 import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.PongMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
@@ -29,14 +30,15 @@ import java.time.Instant;
  * {@link GameCommand}s, have the authenticated user injected, and are submitted to the game loop.
  * <p>
  * Each user may only hold so many sockets and send so many messages. These limits are far above
- * what the client does, so going over one closes a socket. They close it cleanly on purpose: the
- * client reconnects after an error but not after a clean close.
+ * what the client does, so going over one closes a socket, with a code (1008) after which the
+ * client does not reconnect.
  */
 @Slf4j
 public class PokerWebSocketHandler extends TextWebSocketHandler {
 
   private static final String ATTR_LISTENER = "webSocketGameListener";
   private static final String ATTR_GAME_MANAGER = "gameManager";
+  private static final String ATTR_HEARTBEAT = "heartbeat";
 
   /** Send timeout in milliseconds */
   private static final int SEND_TIMEOUT_MS = 5_000;
@@ -58,10 +60,12 @@ public class PokerWebSocketHandler extends TextWebSocketHandler {
 
   private final CashGameService cashGameService;
   private final ObjectMapper objectMapper;
+  private final Duration heartbeatInterval;
 
-  public PokerWebSocketHandler(CashGameService cashGameService, ObjectMapper objectMapper) {
+  public PokerWebSocketHandler(CashGameService cashGameService, ObjectMapper objectMapper, Duration heartbeatInterval) {
     this.cashGameService = cashGameService;
     this.objectMapper = objectMapper;
+    this.heartbeatInterval = heartbeatInterval;
   }
 
   @Override
@@ -105,6 +109,7 @@ public class PokerWebSocketHandler extends TextWebSocketHandler {
     // Store references for later cleanup
     session.getAttributes().put(ATTR_LISTENER, listener);
     session.getAttributes().put(ATTR_GAME_MANAGER, gameManager);
+    session.getAttributes().put(ATTR_HEARTBEAT, Heartbeat.start(concurrentSession, heartbeatInterval));
 
     for (WebSocketSession displaced : connections.add(user.id(), session)) {
       log.info("User [{}] has too many sockets, closing the oldest [{}]", user.id(), displaced.getId());
@@ -141,7 +146,7 @@ public class PokerWebSocketHandler extends TextWebSocketHandler {
 
       // Validate that the command targets the same game as this WebSocket connection
       if (!gameId.equals(command.gameId())) {
-        sendError(session, user, "Command gameId [" + command.gameId() + "] does not match WebSocket game [" + gameId + "]");
+        sendError(session, "Command gameId [" + command.gameId() + "] does not match WebSocket game [" + gameId + "]");
         return;
       }
 
@@ -149,12 +154,22 @@ public class PokerWebSocketHandler extends TextWebSocketHandler {
 
     } catch (Exception e) {
       log.warn("Error processing WebSocket message from user [{}]: {}", user.id(), e.getMessage());
-      sendError(session, user, "The command could not be read.");
+      sendError(session, "The command could not be read.");
+    }
+  }
+
+  @Override
+  protected void handlePongMessage(WebSocketSession session, PongMessage message) {
+    if (session.getAttributes().get(ATTR_HEARTBEAT) instanceof Heartbeat heartbeat) {
+      heartbeat.answered();
     }
   }
 
   @Override
   public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
+    if (session.getAttributes().get(ATTR_HEARTBEAT) instanceof Heartbeat heartbeat) {
+      heartbeat.stop();
+    }
     WebSocketGameListener listener = (WebSocketGameListener) session.getAttributes().get(ATTR_LISTENER);
     GameManager<?> gameManager = (GameManager<?>) session.getAttributes().get(ATTR_GAME_MANAGER);
 
@@ -168,7 +183,8 @@ public class PokerWebSocketHandler extends TextWebSocketHandler {
 
   @Override
   public void handleTransportError(WebSocketSession session, Throwable exception) throws Exception {
-    log.error("WebSocket transport error for session [{}]: {}", session.getId(), exception.getMessage());
+    // Ordinary: a lost network, or this server stopping.
+    log.info("WebSocket transport error for session [{}]: {}", session.getId(), exception.getMessage());
     session.close(CloseStatus.SERVER_ERROR);
   }
 
@@ -180,18 +196,15 @@ public class PokerWebSocketHandler extends TextWebSocketHandler {
     }
   }
 
-  private void sendError(WebSocketSession session, User user, String message) {
-    try {
-      UserMessage errorEvent = UserMessage.builder()
+  /** Goes through the listener, as the game loop and the heartbeat may be sending on this socket too. */
+  private static void sendError(WebSocketSession session, String message) {
+    if (session.getAttributes().get(ATTR_LISTENER) instanceof WebSocketGameListener listener) {
+      listener.onEvent(UserMessage.builder()
           .timestamp(Instant.now())
-          .userId(user.id())
+          .userId(listener.user().id())
           .severity(MessageSeverity.ERROR)
           .message(message)
-          .build();
-      String json = objectMapper.writeValueAsString(errorEvent);
-      session.sendMessage(new TextMessage(json));
-    } catch (Exception e) {
-      log.debug("Failed to send error message to session [{}]", session.getId(), e);
+          .build());
     }
   }
 }

@@ -9,3 +9,7 @@ poker:
       - admin
       - testAdmin
     passcode: test-passcode
+
+  # Short, so a test can see a socket outlive several heartbeats.
+  websocket:
+    heartbeat-interval: 100ms

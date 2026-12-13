@@ -1,4 +1,4 @@
-package org.homepoker.security;
+package org.homepoker;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -7,6 +7,8 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 
+import java.time.Duration;
+import java.util.HashMap;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -15,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The admin list and the registration passcode must be given to a deployed server. These run
  * against the real application.yml, so a default creeping back in fails the build.
  */
-class PokerSecurityPropertiesTest {
+class PokerPropertiesTest {
 
   @Test
   void theServerDoesNotStartWithoutAnAdminListAndPasscode() {
@@ -34,9 +36,9 @@ class PokerSecurityPropertiesTest {
   void bothAreReadFromTheEnvironment() {
     withEnvironment(Map.of("POKER_SECURITY_ADMINUSERS", "alice,bob", "POKER_SECURITY_PASSCODE", "secret"))
         .run(context -> {
-          PokerSecurityProperties properties = context.getBean(PokerSecurityProperties.class);
-          assertThat(properties.getAdminUsers()).containsExactly("alice", "bob");
-          assertThat(properties.getPasscode()).isEqualTo("secret");
+          PokerProperties.Security properties = context.getBean(PokerProperties.class).security();
+          assertThat(properties.adminUsers()).containsExactly("alice", "bob");
+          assertThat(properties.passcode()).isEqualTo("secret");
         });
   }
 
@@ -44,16 +46,38 @@ class PokerSecurityPropertiesTest {
   void theJwtKeyIsReadFromTheEnvironment() {
     withEnvironment(Map.of("POKER_SECURITY_ADMINUSERS", "alice", "POKER_SECURITY_PASSCODE", "secret",
         "POKER_SECURITY_JWTVERIFICATIONKEY", "a-key"))
-        .run(context -> assertThat(context.getBean(PokerSecurityProperties.class).getJwtVerificationKey())
+        .run(context -> assertThat(context.getBean(PokerProperties.class).security().jwtVerificationKey())
             .isEqualTo("a-key"));
   }
 
   @Test
   void theLocalProfileSuppliesDevelopmentDefaults() {
     withEnvironment(Map.of()).withPropertyValues("spring.profiles.active=local").run(context -> {
-      PokerSecurityProperties properties = context.getBean(PokerSecurityProperties.class);
-      assertThat(properties.getAdminUsers()).containsExactly("admin");
-      assertThat(properties.getPasscode()).isEqualTo("1234");
+      PokerProperties.Security properties = context.getBean(PokerProperties.class).security();
+      assertThat(properties.adminUsers()).containsExactly("admin");
+      assertThat(properties.passcode()).isEqualTo("1234");
+    });
+  }
+
+  @Test
+  void everythingElseHasADefaultAndCanBeSetFromTheEnvironment() {
+    Map<String, Object> required = Map.of("POKER_SECURITY_ADMINUSERS", "alice", "POKER_SECURITY_PASSCODE", "secret");
+    withEnvironment(required).run(context -> {
+      PokerProperties properties = context.getBean(PokerProperties.class);
+      assertThat(properties.security().allowedOrigins()).isEmpty();
+      assertThat(properties.recording())
+          .isEqualTo(new PokerProperties.Recording(Duration.ofDays(90), 10_000));
+      assertThat(properties.websocket().heartbeatInterval()).isEqualTo(Duration.ofSeconds(25));
+    });
+
+    Map<String, Object> variables = new HashMap<>(required);
+    variables.put("POKER_RECORDING_RETENTION", "7d");
+    variables.put("POKER_RECORDING_QUEUECAPACITY", "5");
+    variables.put("POKER_WEBSOCKET_HEARTBEATINTERVAL", "10s");
+    withEnvironment(variables).run(context -> {
+      PokerProperties properties = context.getBean(PokerProperties.class);
+      assertThat(properties.recording()).isEqualTo(new PokerProperties.Recording(Duration.ofDays(7), 5));
+      assertThat(properties.websocket().heartbeatInterval()).isEqualTo(Duration.ofSeconds(10));
     });
   }
 
@@ -67,7 +91,7 @@ class PokerSecurityPropertiesTest {
         .withUserConfiguration(Config.class);
   }
 
-  @EnableConfigurationProperties(PokerSecurityProperties.class)
+  @EnableConfigurationProperties(PokerProperties.class)
   static class Config {
   }
 }

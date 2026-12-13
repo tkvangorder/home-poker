@@ -1,5 +1,6 @@
 package org.homepoker.security;
 
+import org.homepoker.PokerProperties;
 import org.homepoker.lib.exception.SecurityException;
 import org.homepoker.model.user.User;
 import org.homepoker.model.user.UserRole;
@@ -16,12 +17,12 @@ import java.util.Set;
 @Service
 public class SecurityUtilities {
 
-  private final PokerSecurityProperties securitySettings;
+  private final PokerProperties.Security securitySettings;
 
   private final PasswordEncoder passwordEncoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
 
-  public SecurityUtilities(PokerSecurityProperties securitySettings) {
-    this.securitySettings = securitySettings;
+  public SecurityUtilities(PokerProperties properties) {
+    this.securitySettings = properties.security();
   }
 
   public static boolean userIsAdmin(@Nullable UserDetails user) {
@@ -47,7 +48,7 @@ public class SecurityUtilities {
   }
 
   public User assignRolesToUser(User user) {
-    if (securitySettings.getAdminUsers().contains(user.id())) {
+    if (securitySettings.adminUsers().contains(user.id())) {
       return user.withRoles(Set.of(UserRole.ADMIN, UserRole.USER));
     } else {
       return  user.withRoles(Set.of(UserRole.USER));

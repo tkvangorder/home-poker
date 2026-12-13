@@ -1,10 +1,10 @@
 package org.homepoker.websocket;
 
+import org.homepoker.PokerProperties;
 import org.homepoker.game.cash.CashGameService;
 import org.homepoker.model.command.GameCommand;
 import org.homepoker.model.event.PokerEvent;
 import org.homepoker.security.JwtTokenService;
-import org.homepoker.security.PokerSecurityProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -22,14 +22,14 @@ public class WebSocketConfiguration implements WebSocketConfigurer {
   private final CashGameService cashGameService;
   private final JwtTokenService jwtTokenService;
   private final UserDetailsService userDetailsService;
-  private final PokerSecurityProperties securityProperties;
+  private final PokerProperties properties;
 
   public WebSocketConfiguration(CashGameService cashGameService, JwtTokenService jwtTokenService,
-      UserDetailsService userDetailsService, PokerSecurityProperties securityProperties) {
+      UserDetailsService userDetailsService, PokerProperties properties) {
     this.cashGameService = cashGameService;
     this.jwtTokenService = jwtTokenService;
     this.userDetailsService = userDetailsService;
-    this.securityProperties = securityProperties;
+    this.properties = properties;
   }
 
   @Override
@@ -37,7 +37,7 @@ public class WebSocketConfiguration implements WebSocketConfigurer {
     registry.addHandler(pokerWebSocketHandler(), "/ws/games/{gameId}")
         .addInterceptors(jwtHandshakeInterceptor())
         // Pages from this server are always allowed; these are any others.
-        .setAllowedOrigins(securityProperties.getAllowedOrigins().toArray(String[]::new));
+        .setAllowedOrigins(properties.security().allowedOrigins().toArray(String[]::new));
   }
 
   @Bean
@@ -47,7 +47,7 @@ public class WebSocketConfiguration implements WebSocketConfigurer {
 
   @Bean
   PokerWebSocketHandler pokerWebSocketHandler() {
-    return new PokerWebSocketHandler(cashGameService, webSocketObjectMapper());
+    return new PokerWebSocketHandler(cashGameService, webSocketObjectMapper(), properties.websocket().heartbeatInterval());
   }
 
   /**
