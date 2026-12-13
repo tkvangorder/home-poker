@@ -52,7 +52,7 @@ export function padToFullHand(cards: SeatCard[]): SeatCard[] {
 }
 
 /**
- * Whether a player holding `cards` may be offered "Show cards?": the hand is over
+ * Whether a player holding `cards` may still show cards by tapping them: the hand is over
  * (showdown under way, or the review period after it) and something is still face down.
  */
 export function canShowCards(phase: HandPhase | null, cards: SeatCard[] | null | undefined): boolean {

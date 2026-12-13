@@ -264,8 +264,8 @@ The seat on the clock has to be findable at a glance from anywhere on the screen
 - **The server's `winningCards` drive the highlight:** matched by value and suit (`card-match.ts`), with non-winning cards dimmed.
 - **A fold-win shows the placard, the payout and the seat glow, with no hand line and no card highlight.**
 - **Other hands that are face up stay readable** while a winner is presented: their seat is dimmed only slightly and their cards are not.
-- **"Show cards?"** appears over the local player's hand from `SHOWDOWN` to the end of the review period while any of their cards is still face down to the table (`canShowCards()`).
-  - Tapping a card shows that card; tapping the prompt shows whatever is left. Ignoring it mucks.
+- **Showing cards by choice:** from `SHOWDOWN` to the end of the review period, while any of the local player's cards is still face down to the table (`canShowCards()`), tapping one of their own cards shows that card. Ignoring them mucks.
+  - There is no on-table prompt. A "Show cards?" tag used to sit over the hand and was removed: players are expected to know to tap their cards. The pointer cursor over a card is the only cue.
   - A player's own cards are always face up to them, so a card they have shown rises and gets a brass outline.
   - Taps are hit-tested by the scene against the local seat (`SeatDisplay.showTargetAt`) and leave Phaser through `PhaserBridgeService.showCards$`, the bridge's only outbound stream.
   - A folded player's cards come back onto the table for everyone once they show one.
