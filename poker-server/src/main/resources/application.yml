@@ -1,9 +1,8 @@
 logging:
   level:
+    # Never set org.homepoker.game to debug on a server people play on: it logs all players' hole cards.
+    # The "local" profile does, for development.
     ROOT: info
-    org:
-      homepoker:
-        game: debug
 poker:
   security:
     # The admin login IDs and the registration passcode have no defaults: the server will not start without them.

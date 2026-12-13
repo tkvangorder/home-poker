@@ -84,6 +84,7 @@ cd poker-client-angular && npm test         # same tests, direct
 
 - `cash-game-state-management.md` — game- and table-level state machines (`GameStatus`, `HandPhase`), betting rounds, side pots, table balancing. Read it before state machine work, alongside `GameManager` and `TexasHoldemTableManager`.
 - `design-decisions.md` — the why behind shipped features: event sequence numbers, presence and disconnect eviction, the event store and admin replay, showdown winning cards, deterministic decks, the combined build, the Phaser table, and profile pictures. Read the relevant section before changing one of those areas, and update it when a design decision changes.
+- `deployment.md` — the plan for hosting a beta on DigitalOcean behind Cloudflare: accounts, Terraform, the machine, environment variables and backups. The repository is public, so no secrets, Terraform state or testers' email addresses may be committed.
 
 ## Configuration
 

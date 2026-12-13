@@ -1,6 +1,12 @@
 # Development defaults, active only under the "local" profile (`bootRun` turns it on).
 # These values are public. A deployed server must not use this profile; it sets
 # POKER_SECURITY_ADMINUSERS and POKER_SECURITY_PASSCODE instead.
+
+# Logs every command and event, including all players' hole cards.
+logging:
+  level:
+    org.homepoker.game: debug
+
 poker:
   security:
     admin-users:
