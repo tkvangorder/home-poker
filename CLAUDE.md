@@ -84,6 +84,7 @@ cd poker-client-angular && npm test         # same tests, direct
 
 - `cash-game-state-management.md` — game- and table-level state machines (`GameStatus`, `HandPhase`), betting rounds, side pots, table balancing. Read it before state machine work, alongside `GameManager` and `TexasHoldemTableManager`.
 - `design-decisions.md` — the why behind shipped features: event sequence numbers, presence and disconnect eviction, the event store and admin replay, showdown winning cards, deterministic decks, the combined build, the Phaser table, and profile pictures. Read the relevant section before changing one of those areas, and update it when a design decision changes.
+- `deployment.md` — the plan for hosting a beta on DigitalOcean behind Cloudflare: accounts, Terraform, the machine, environment variables and backups. The repository is public, so no secrets, Terraform state or testers' email addresses may be committed.
 
 ## Configuration
 
@@ -96,6 +97,8 @@ The server's own settings live under `poker` and are bound to one class, `PokerP
 ## Security-Critical Invariants
 
 **Never expose another player's hole cards or intents.** Table/seat state sent to a user must strip `pendingIntent`, and every hole card that is not face up, from other players' seats (see `TableManager.sanitizeTable()`). A card is face up (`SeatCard.showCard`) only when the showdown had to show that hand or its owner chose to show that card; `CardsShown` is the one broadcast event that carries hole cards, and only those. Private per-player data must travel in a `UserEvent`. Any new event or DTO touching seat data must preserve this, and must come with a test that asserts it. The `hole-card-auditor` agent audits these paths.
+
+**Never log hole cards**, at any log level or under any profile, including `local`. Log an event's type and IDs, never the event itself.
 
 **Never expose another user's contact details.** Email, phone and roles go only to the user themselves or to an admin. `Player.user` and `CashGameDetails.owner` leave them out when serialized; any new DTO or event that carries a `User` must do the same.
 

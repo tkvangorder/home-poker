@@ -154,6 +154,8 @@ A forensic, god-view recording of every event, for admins to review hands.
 - **Games:** the owner or an admin may update or delete one (`CashGameService.requireOwnerOrAdmin()`). An update never changes the owner.
 - **Contact details stay private.** Other players see a user's ID, name and alias. Email, phone and roles are dropped by a Jackson annotation on `Player.user` and `CashGameDetails.owner` rather than by each caller, so every snapshot and response that carries a player is covered, including future ones.
   - MongoDB mapping does not use Jackson, so stored games are unaffected. Event recordings do, so they leave contact details out too.
+- **Hole cards are never logged**, at any level or under any profile. The game loop's debug log (on only in the `local` profile) says which event was sent, not what was in it, since a showdown result or a hand description gives cards away too. `SeatCard.toString()` hides its card, so a seat or table in a log line or an error message cannot leak one either. To see a hand's cards, use the admin replay.
+- **Nor are contact details.** `User.toString()` leaves out the password hash, email and phone.
 - **User search is admin only**, because its results include contact details.
 
 ### Limits on abuse

@@ -78,5 +78,6 @@ See [command-event-spec.md](poker-server/src/main/resources/static/command-event
 
 ## Design docs
 
+- [deployment.md](deployment.md): the plan for hosting a beta on DigitalOcean behind Cloudflare.
 - [cash-game-state-management.md](cash-game-state-management.md): game- and table-level state machines and hand flow.
 - [design-decisions.md](design-decisions.md): the reasoning behind shipped features (event sequencing, replay, disconnect eviction, the combined build, the Phaser table, and more).

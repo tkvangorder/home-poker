@@ -342,7 +342,9 @@ public abstract class GameManager<T extends Game<T>> {
 
       if (!gameListeners.isEmpty()) {
         for (PokerEvent event : stamped) {
-          log.debug("Sending event: [{}]", event);
+          if (log.isDebugEnabled()) {
+            log.debug("Sending event: {}", describeForLog(event));
+          }
           for (GameListener listener : gameListeners) {
             if (listener.acceptsEvent(event)) {
               listener.onEvent(event);
@@ -354,6 +356,24 @@ public abstract class GameManager<T extends Game<T>> {
       // Release the lock
       tickLock.set(false);
     }
+  }
+
+  /**
+   * Says which event this is, but nothing of what is in it: besides the hole cards themselves,
+   * a showdown result or the description of a hand gives them away.
+   */
+  private static String describeForLog(PokerEvent event) {
+    StringBuilder description = new StringBuilder(event.eventType());
+    if (event instanceof GameEvent gameEvent) {
+      description.append(" game=").append(gameEvent.gameId()).append(" seq=").append(gameEvent.sequenceNumber());
+    }
+    if (event instanceof TableEvent tableEvent) {
+      description.append(" table=").append(tableEvent.tableId());
+    }
+    if (event instanceof UserEvent userEvent) {
+      description.append(" user=").append(userEvent.userId());
+    }
+    return description.toString();
   }
 
   /**

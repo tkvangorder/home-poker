@@ -1,9 +1,7 @@
 logging:
   level:
+    # The "local" profile also logs every command and event of a game (org.homepoker.game: debug).
     ROOT: info
-    org:
-      homepoker:
-        game: debug
 poker:
   security:
     # The admin login IDs and the registration passcode have no defaults: the server will not start without them.

@@ -4,11 +4,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -79,6 +81,26 @@ class PokerPropertiesTest {
       assertThat(properties.recording()).isEqualTo(new PokerProperties.Recording(Duration.ofDays(7), 5));
       assertThat(properties.websocket().heartbeatInterval()).isEqualTo(Duration.ofSeconds(10));
     });
+  }
+
+  /** At debug level the game loop logs every command and event, which is too much for a real server. */
+  @Test
+  void onlyTheLocalProfileLogsTheGameLoopInDetail() {
+    Map<String, Object> required = Map.of("POKER_SECURITY_ADMINUSERS", "alice", "POKER_SECURITY_PASSCODE", "secret");
+    withEnvironment(required).run(context -> assertThat(gameLogLevel(context)).isEqualTo("info"));
+    withEnvironment(required).withPropertyValues("spring.profiles.active=local")
+        .run(context -> assertThat(gameLogLevel(context)).isEqualTo("debug"));
+  }
+
+  /** The level of the closest logger that has one configured. */
+  private static String gameLogLevel(ApplicationContext context) {
+    for (String logger : List.of("org.homepoker.game.GameManager", "org.homepoker.game", "org.homepoker", "org", "ROOT")) {
+      String level = context.getEnvironment().getProperty("logging.level." + logger);
+      if (level != null) {
+        return level;
+      }
+    }
+    throw new AssertionError("No log level is configured");
   }
 
   /** A context that sees only these environment variables, not those of the machine running the test. */

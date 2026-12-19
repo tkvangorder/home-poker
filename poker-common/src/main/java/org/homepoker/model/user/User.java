@@ -24,6 +24,15 @@ public record User(@Id String id, @Nullable String password, String email, Strin
     this.roles = roles == null ? Set.of() : roles;
   }
 
+  /**
+   * Leaves out the password hash and the contact details. Commands and events carry a user and are
+   * written to the log, where those do not belong.
+   */
+  @Override
+  public String toString() {
+    return "User[id=" + id + ", alias=" + alias + ", roles=" + roles + "]";
+  }
+
   public static class UserBuilder {
 
     public UserBuilder role(UserRole role) {

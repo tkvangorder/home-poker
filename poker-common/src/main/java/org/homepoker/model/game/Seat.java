@@ -62,6 +62,15 @@ public final class Seat {
    */
   @With
   public record SeatCard(Card card, boolean showCard) {
+
+    /**
+     * Never names the card. Seats and tables end up in log lines and error messages, and hole
+     * cards must not.
+     */
+    @Override
+    public String toString() {
+      return "SeatCard[card=hidden, showCard=" + showCard + "]";
+    }
   }
 
 }
