@@ -207,6 +207,11 @@ A deploy restarts the server, and that should cost the players a short wait, not
 - **The Angular client is a Gradle module**, `poker-client-angular`, built with `gradle-node-plugin` using a downloaded Node 24 and `npm ci`.
   - `npmBuild` hangs off `assemble`; `npmTest` hangs off `check`.
   - The module name leaves room for another client later.
+- **The React client is a second Gradle module**, `poker-client-react` (Vite), wired the same way: `npmBuild` on `assemble`, `npmTest` (Vitest) on `check`.
+- **The server packages one client, chosen at build time**: React by default, Angular with `-Pclient=angular`.
+  - Both clients own the site root and the same routes (`/`, `/game/{id}`), so they cannot be served side by side without moving one under a path prefix.
+  - `copyClientAssets` is a `Sync`, so switching clients leaves none of the other's files behind.
+  - The React client keeps its static files under `/media/` and its bundles under `/assets/`, prefixes the Angular build already made public. It needed no new security rule.
 - **Only `bootJar` and `bootRun` depend on `copyClientAssets`.** `:poker-server:test` never builds the client or downloads Node.
 - **SPA routes are an explicit list** in `SpaForwardingController`, not a catch-all. A catch-all would turn unknown API paths into a 200 with the app shell.
   - A new client route must be added in both places; `app.routes.ts` has a comment pointing to the controller.

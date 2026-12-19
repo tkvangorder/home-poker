@@ -1,0 +1,300 @@
+.reactionAnchor {
+  position: absolute;
+  left: calc(100% + 6px);
+  bottom: 0;
+  width: clamp(34px, 3.4cqw, 48px);
+  aspect-ratio: 1;
+}
+.s0:has(.reactionWheel) {
+  z-index: 5;
+}
+.reactionTrigger {
+  display: grid;
+  place-items: center;
+  padding: 5px;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  color: var(--light);
+  border: 1px solid #efc06e;
+  background: linear-gradient(#443132, #191019);
+  box-shadow: 0 2px 9px #0009, inset 0 0 0 3px #ffde9a14;
+}
+.reactionTrigger:hover,
+.reactionTrigger:focus-visible {
+  background: #7c4826;
+  color: white;
+}
+.reactionTrigger svg,
+.choice svg,
+.cancelToss svg,
+.toss svg {
+  width: 100%;
+  height: 100%;
+}
+
+.reactionTrigger[aria-expanded='true'] {
+  color: #281508;
+  background: linear-gradient(#ffe3a5, #eab258);
+}
+.reactionWheel {
+  --radius: clamp(108px, 10cqw, 132px);
+  --offset: clamp(48px, 10cqw - 24px, 96px);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  color: #fff5df;
+  transform-origin: 0 0;
+  animation: unfurl 0.24s cubic-bezier(0.2, 0.8, 0.32, 1.16);
+}
+@keyframes unfurl {
+  from {
+    opacity: 0;
+    transform: scale(0.08);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.wheelTabs {
+  position: absolute;
+  bottom: 33px;
+  left: var(--offset);
+  translate: -50% 0;
+  display: flex;
+  padding: 4px;
+  background: linear-gradient(#302633, #14111b);
+  border: 1px solid #d6a762;
+  border-radius: 28px;
+  box-shadow: 0 5px 12px #0007;
+}
+.wheelTabs button {
+  border-radius: 23px;
+  padding: 7px 10px;
+  font-size: 13px;
+}
+.wheelTabs button[aria-pressed='true'] {
+  color: #321907;
+  background: linear-gradient(#ffdfa0, #e4a556);
+}
+.dial {
+  position: absolute;
+  bottom: 53px;
+  left: var(--offset);
+}
+.dial:before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  translate: -50% 0;
+  width: calc(2 * var(--radius));
+  height: var(--radius);
+  box-sizing: border-box;
+  border-radius: 999px 999px 0 0;
+  border: 2px solid #eac17b;
+  border-bottom: 0;
+  clip-path: inset(0 0 28%);
+  pointer-events: none;
+}
+.dial .choice {
+  position: absolute;
+  left: calc(sin(var(--angle)) * var(--radius));
+  bottom: calc(cos(var(--angle)) * var(--radius));
+  translate: -50% 50%;
+  width: calc(var(--size) * var(--radius));
+  aspect-ratio: 1;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff4da;
+  font-size: calc(var(--size) * var(--radius) * 0.56);
+  background: linear-gradient(#453441, #16141f);
+  border: 1px solid #f1cb86;
+  box-shadow: inset 0 0 0 3px #fff1, 0 4px 8px #0007;
+}
+.choice span:first-child {
+  width: 1em;
+  height: 1em;
+  line-height: 1;
+}
+.choiceLabel,
+.soloHint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  translate: -50% 0;
+  padding: 5px 8px;
+  white-space: nowrap;
+  background: #18141f;
+  border: 1px solid #9b7746;
+  font-size: 12px;
+  border-radius: 8px;
+  pointer-events: none;
+}
+.choiceLabel {
+  opacity: 0;
+}
+.soloHint {
+  left: var(--offset);
+  bottom: 78px;
+}
+.dial .choice:disabled {
+  filter: grayscale(0.9);
+  opacity: 0.75;
+}
+.dial .choice:is(:hover, :focus-visible):enabled {
+  z-index: 1;
+  border-color: #ffda8a;
+  box-shadow: 0 0 20px #e49e4555;
+  background: #603924;
+  transform: scale(1.08);
+}
+.choice:is(:hover, :focus-visible):enabled .choiceLabel {
+  opacity: 1;
+}
+@media (max-height: 510px) and (min-width: 650px) {
+  .reactionWheel {
+    --offset: min(18vw, 155px);
+    --radius: 100px;
+  }
+}
+@container (aspect-ratio < 6/5) {
+  .wheelTabs {
+    bottom: 24px;
+  }
+  .dial {
+    bottom: clamp(55px, 11cqh, 90px);
+  }
+  .wheelTabs button {
+    padding-inline: 8px;
+  }
+  .reactionWheel {
+    --offset: calc(-11cqw - 6px - clamp(17px, 4.5cqw, 24px));
+    --radius: clamp(100px, 31cqw, 119px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reactionWheel {
+    animation: none;
+  }
+}
+.portraitEmote {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  height: 100%;
+  background: radial-gradient(#693f26, #211122);
+  font-size: 4.4cqw;
+  animation: popIn 0.33s ease-out;
+}
+.throwTarget {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 18px;
+}
+.throwTarget:hover {
+  background: #fff1;
+}
+.seat:has(.throwTarget) .portrait {
+  outline: 2px solid #ffd176;
+  box-shadow: 0 0 18px #ffbd4b;
+}
+.seat:has(.throwTarget:is(:hover, :focus-visible)) .plate {
+  background: #6e4027;
+  border-color: var(--light);
+}
+.controls .cancelToss {
+  background: #4e252b;
+  border-color: #efb66c;
+  color: #ffe4af;
+  justify-content: center;
+}
+.cancelToss span {
+  display: block !important;
+  width: 24px;
+  height: 24px;
+  font-size: 19px;
+}
+.toss {
+  position: absolute;
+  z-index: 10;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 3px #0009);
+}
+.toss span,
+.toss i {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 0;
+  left: 0;
+  translate: -50% -50%;
+  line-height: 1;
+  width: 1em;
+  height: 1em;
+  font-size: clamp(36px, 4.2cqw, 66px);
+}
+.toss i {
+  opacity: 0;
+  font-size: clamp(15px, 1.85cqw, 28px);
+  font-style: normal;
+  text-shadow: 0 0 6px currentColor;
+}
+.reactionReader {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.reactionNotice {
+  position: absolute;
+  left: 50%;
+  top: 60%;
+  transform: translateX(-50%);
+  background: #211722;
+  padding: 12px;
+  border-radius: 16px;
+  z-index: 12;
+  text-align: center;
+}
+@container (aspect-ratio < 6/5) {
+  .portraitEmote {
+    font-size: min(9cqw, 5.5cqh);
+  }
+  .reactionAnchor {
+    width: clamp(34px, 9cqw, 48px);
+  }
+}
+@keyframes popIn {
+  0% {
+    transform: scale(0.45);
+  }
+  70% {
+    transform: scale(1.2);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .portraitEmote {
+    animation: none;
+  }
+}
+
+.salon:has(.toss) {
+  overflow: clip;
+}

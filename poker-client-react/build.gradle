@@ -1,0 +1,47 @@
+plugins {
+    id 'base'
+    id 'com.github.node-gradle.node'
+}
+
+node {
+    download = true
+    version = '24.13.1'
+    npmInstallCommand = 'ci'
+}
+
+def clientInputs = ['index.html', 'package.json', 'package-lock.json', 'tsconfig.json', 'vite.config.ts']
+
+// Type-checks and bundles the React application. Output is consumed by :poker-server:copyClientAssets.
+tasks.register('npmBuild', com.github.gradle.node.npm.task.NpmTask) {
+    description = 'Builds the React client (tsc + vite build).'
+    group = 'build'
+    dependsOn tasks.named('npmInstall')
+    args = ['run', 'build']
+    inputs.dir('src')
+    inputs.dir('public')
+    inputs.files(clientInputs)
+    outputs.dir(layout.projectDirectory.dir('dist'))
+}
+
+// Runs the Vitest suite. Attached to `check` so `./gradlew build` runs it alongside the Java tests.
+tasks.register('npmTest', com.github.gradle.node.npm.task.NpmTask) {
+    description = 'Runs the React client unit tests (vitest).'
+    group = 'verification'
+    dependsOn tasks.named('npmInstall')
+    args = ['test']
+    inputs.dir('src')
+    inputs.files(clientInputs)
+    outputs.upToDateWhen { true }
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('npmTest')
+}
+
+tasks.named('assemble') {
+    dependsOn tasks.named('npmBuild')
+}
+
+tasks.named('clean') {
+    delete layout.projectDirectory.dir('dist')
+}

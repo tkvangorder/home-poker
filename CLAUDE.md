@@ -4,19 +4,22 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-A Spring Boot 4-based poker server simulating a private home poker game, plus an Angular browser client. Java 25 with a Gradle multi-module build. Main package: `org.homepoker`.
+A Spring Boot 4-based poker server simulating a private home poker game, plus two browser clients: React (the one packaged by default) and Angular. Java 25 with a Gradle multi-module build. Main package: `org.homepoker`.
 
 ## Build & Run
 
 ```bash
-# Build all modules (Java + Angular client; downloads Node 24 on first run)
+# Build all modules (Java + both clients; downloads Node 24 on first run)
 ./gradlew clean build
 
 # Run the server with the compiled client served from http://localhost:8080 (requires MongoDB)
 ./gradlew :poker-server:bootRun
 
+# The React client is packaged by default; add -Pclient=angular to bootRun/bootJar for the Angular one
+
 # Client dev loop: run the server as above, then in a second terminal
-cd poker-client-angular && npm start        # http://localhost:4200, proxies API + WebSocket to :8080
+cd poker-client-react && npm start          # http://localhost:5173, proxies API + WebSocket to :8080
+cd poker-client-angular && npm start        # http://localhost:4200, same
 
 # Start MongoDB via Docker Compose
 docker-compose up
@@ -32,6 +35,7 @@ docker-compose up
 ./gradlew :poker-server:test
 ./gradlew :poker-common:test
 ./gradlew :poker-client-angular:npmTest     # Angular unit tests (Jest) through Gradle
+./gradlew :poker-client-react:npmTest       # React unit tests (Vitest) through Gradle
 cd poker-client-angular && npm test         # same tests, direct
 
 # Run a specific test class / method
@@ -64,9 +68,14 @@ cd poker-client-angular && npm test         # same tests, direct
 - `threading/` — `VirtualThreadManager` (virtual threads, plus the single-thread mode used for debugging and tests)
 
 **poker-client-angular** — Angular 21 browser client. See `poker-client-angular/CLAUDE.md` for client conventions.
-- Built by Gradle via the node plugin. `:poker-server:bootJar` and `bootRun` copy its `dist/.../browser` output into `static/`.
-- `:poker-server:test` never builds the client.
-- **Adding a client route:** also add it to `SpaForwardingController` (so a browser refresh serves `index.html`) and to the GET `permitAll` list in `WebSecurityConfiguration`. `ng serve` won't reveal a missing entry.
+
+**poker-client-react** — React 18 + React Three Fiber client, built with Vite. See `poker-client-react/README.md`.
+- Static files go under `public/media/`; Vite bundles land in `assets/`. Both prefixes are already public in `WebSecurityConfiguration`.
+
+**Client packaging** (both clients):
+- Built by Gradle via the node plugin. `:poker-server:bootJar` and `bootRun` copy one client's build output into `static/`: React by default, Angular with `-Pclient=angular`. Both use the site root and the same routes, so only one is packaged at a time.
+- `:poker-server:test` never builds a client.
+- **Adding a client route:** also add it to `SpaForwardingController` (so a browser refresh serves `index.html`) and to the GET `permitAll` list in `WebSecurityConfiguration`. The dev servers (`ng serve`, Vite) won't reveal a missing entry.
 
 ## Key Architecture Patterns
 

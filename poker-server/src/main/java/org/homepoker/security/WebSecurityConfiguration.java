@@ -29,7 +29,7 @@ public class WebSecurityConfiguration {
         .authorizeHttpRequests(
             (requests) -> requests
                 .requestMatchers("/auth/**", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/ws/**", "/command-event-spec.md").permitAll()
-                // Angular client shell and static assets. The client authenticates its own API calls with a bearer token.
+                // Client shell and static assets (React or Angular, whichever is packaged). The client authenticates its own API calls with a bearer token.
                 .requestMatchers(HttpMethod.GET, "/", "/index.html", "/favicon.ico", "/*.js", "/*.css", "/assets/**", "/media/**", "/home", "/game/**").permitAll()
                 .anyRequest().authenticated() // Everything else will require authentication
         )

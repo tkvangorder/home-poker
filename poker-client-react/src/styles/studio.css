@@ -1,0 +1,583 @@
+/* Keep the environment separate from the table's camera and the HUD. */
+.ambience,
+.scenery,
+.environment,
+.ambience:after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.ambience {
+  overflow: hidden;
+  z-index: -1;
+}
+.ambience:after {
+  content: '';
+  background: linear-gradient(#09080adc, #0a080e0a 25%, #09051139 72%, #05060aec);
+}
+.scenery {
+  background-size: 100% 100%;
+  background-position: center;
+  animation: arrival 0.35s ease-out;
+}
+@keyframes arrival {
+  from {
+    opacity: 0.45;
+  }
+}
+.environment {
+  mix-blend-mode: screen;
+}
+.environment.fire {
+  background: radial-gradient(ellipse 28% 48% at 5% 45%, #ff7416a3, transparent);
+  animation: flicker 1.7s linear infinite alternate;
+}
+@keyframes flicker {
+  0%,
+  45%,
+  80% {
+    opacity: 0.24;
+  }
+  12%,
+  60%,
+  100% {
+    opacity: 0.83;
+  }
+  24%,
+  71% {
+    opacity: 0.42;
+  }
+}
+.environment.sparkle {
+  background: radial-gradient(ellipse 14% 30% at 3% 23%, #ffba515a, transparent),
+    radial-gradient(ellipse 14% 30% at 97% 23%, #ffba515a, transparent);
+  animation: shimmer 4s ease-in-out infinite alternate;
+}
+.environment.sun {
+  background: radial-gradient(ellipse 28% 27% at 23% 16%, #ffdb77bb, transparent),
+    linear-gradient(115deg, transparent 20%, #ffca641f 23%, transparent 40%);
+  animation: shimmer 5s ease-in-out infinite alternate;
+}
+@keyframes shimmer {
+  from {
+    opacity: 0.22;
+  }
+  to {
+    opacity: 0.85;
+  }
+}
+.environment.rain {
+  background: linear-gradient(transparent, #aae1ff70, transparent) 10px 20px/1px 34px no-repeat;
+  mask-image: linear-gradient(black, transparent 50%);
+  overflow: hidden;
+}
+.environment.rain:after {
+  content: '';
+  position: absolute;
+  inset: -80px;
+  background-image: url(/media/rain.svg);
+  animation: rain 1.3s linear infinite;
+}
+@keyframes rain {
+  to {
+    background-position: -20px 260px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .environment,
+  .environment.rain:after,
+  .scenery,
+  .studio {
+    animation: none !important;
+  }
+}
+.salon .surface {
+  filter: drop-shadow(
+      0 0 calc(var(--halo) * 1.25cqw) color-mix(in srgb, var(--accent) calc(var(--halo) * 70%), transparent)
+    )
+    drop-shadow(0 2cqw 1.6cqw #000c);
+}
+.salon .preferences button[aria-expanded] {
+  color: var(--light);
+  border-color: #ffcd7c;
+}
+.salon .preferences button[aria-expanded='true'] {
+  color: #181017;
+  background: var(--light);
+}
+.salon .classic .rail {
+  filter: brightness(var(--exposure));
+  background: var(--trim);
+  box-shadow: 0 1cqw var(--wood), 0 1cqw calc(var(--halo) * 3cqw) var(--accent);
+}
+.salon .classic .cloth {
+  background: radial-gradient(ellipse, #ffffff14, #0008), var(--felt);
+}
+.salon .classic .cushion {
+  background: linear-gradient(#fff1, #0005), var(--leather);
+}
+.salon .classic .brass {
+  background: var(--trim);
+}
+.salon .classic .rail:before {
+  background: var(--wood);
+}
+.salon[data-shape='Oval'] .classic .rail,
+.salon[data-shape='Oval'] .classic .rail *,
+.salon[data-shape='Round'] .classic .rail,
+.salon[data-shape='Round'] .classic .rail * {
+  border-radius: 50%;
+}
+.salon[data-shape='Octagon'] .classic .rail,
+.salon[data-shape='Octagon'] .classic .rail * {
+  border-radius: 0;
+  clip-path: polygon(21% 0, 79% 0, 100% 21%, 100% 79%, 79% 100%, 21% 100%, 0 79%, 0 21%);
+}
+.salon[data-back='Alpine'] .classic .back,
+.sampleBack.Alpine {
+  background: #17342a;
+  color: #eed18d;
+}
+.salon[data-back='Waves'] .classic .back,
+.sampleBack.Waves {
+  background: #005570;
+  color: #acf7ff;
+}
+.salon[data-back='Prism'] .classic .back,
+.sampleBack.Prism {
+  background: #341056;
+  color: #51faff;
+}
+.thumb {
+  object-fit: cover;
+}
+.seatFields,
+.themeTiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.hostStyle .themeTiles {
+  margin-top: 8px;
+}
+.shade .hostStyle input[type='hidden'] {
+  display: none;
+}
+.themeTiles button {
+  position: relative;
+  text-align: left;
+  display: flex;
+  align-items: end;
+  min-height: 82px;
+  background-size: cover;
+  background-position: center;
+  border: 2px solid #38353d;
+  font-weight: 700;
+  padding: 9px;
+  line-height: 1.1;
+  text-shadow: 0 1px 4px black;
+}
+.themeTiles button[aria-pressed='true'] {
+  border-color: #ffcd81;
+}
+.themeTiles i {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: #24190d;
+  background: #ffd78d;
+  text-shadow: none;
+  font-style: normal;
+}
+.tableLayout.editing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(330px, 27vw, 388px);
+}
+.studio {
+  height: 100dvh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  color: #f8efdf;
+  background: linear-gradient(145deg, #201d28, #100f17 75%);
+  border-left: 1px solid #674c35;
+  box-shadow: -8px 0 36px #08060955;
+  animation: studioIn 0.22s ease-out;
+  z-index: 3;
+}
+@keyframes studioIn {
+  from {
+    opacity: 0.35;
+    translate: 12px 0;
+  }
+}
+.studioHead,
+.studioFoot,
+.studioTabs,
+.fxToggle,
+.swatches,
+.choices,
+.savePreset,
+.savedLook,
+.savedLook button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.studioHead,
+.studioFoot,
+.fxToggle {
+  justify-content: space-between;
+}
+.studioHead {
+  padding: 22px 20px 16px;
+}
+.studioHead h2 {
+  margin: 4px 0 0;
+  font-size: 26px;
+}
+.studioHead small {
+  color: #eab973;
+  font-size: 10px;
+}
+.studioHead button,
+.savedLook button:last-child {
+  padding: 3px 10px;
+  font-size: 23px;
+  font-weight: 400;
+  color: #d9c9ba;
+}
+.studioTabs {
+  padding: 0 16px;
+  border-bottom: 1px solid #ffffff22;
+  gap: 0;
+}
+.studioTabs button,
+.choices button,
+.studioFoot button {
+  font-size: 13px;
+  padding: 11px 5px;
+  color: #d1c8c2;
+  flex: 1;
+}
+.studioTabs button {
+  border-radius: 0;
+}
+.studioTabs button[aria-pressed='true'] {
+  border-bottom: 2px solid #ffd183;
+  color: #ffd183;
+}
+.studioBody {
+  padding: 18px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  scrollbar-color: #554c4b transparent;
+  scrollbar-width: thin;
+}
+.studioBody p {
+  font-size: 12px;
+  color: #c7bfbf;
+  line-height: 1.45;
+  margin: 10px 0 18px;
+}
+.studio label,
+.samples {
+  display: block;
+  color: #f9efdf;
+  font: 600 13px system-ui;
+}
+.samples {
+  margin: 0 0 20px;
+}
+.studio output {
+  float: right;
+  color: #f7cd8f;
+  font-weight: 500;
+}
+.studio input,
+.studio select {
+  accent-color: #f3bf74;
+  display: block;
+  width: 100%;
+  margin: 9px 0 0;
+  padding: 10px;
+  background-color: #15141c;
+}
+.studio input[type='range'] {
+  padding: 0;
+  cursor: pointer;
+}
+.studio label.fxToggle {
+  display: flex;
+  min-height: 36px;
+  margin: 0 0 13px;
+}
+.fxToggle input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.studio .themeTiles button {
+  min-height: 92px;
+}
+.studioFoot {
+  border-top: 1px solid #ffffff24;
+  padding: 14px 16px;
+}
+.studioFoot button {
+  border: 1px solid #776047;
+}
+.studioFoot button:last-child {
+  background: #ffd18c;
+  color: #201407;
+}
+.choices,
+.swatches {
+  margin-top: 10px;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.choices button {
+  background: #ffffff08;
+  border: 1px solid #ffffff22;
+  padding: 9px 4px;
+  font-size: 12px;
+}
+.choices button[aria-pressed='true'] {
+  color: #ffda93;
+  border-color: #ffcc80;
+  background: #6740205c;
+}
+.swatches button,
+.studio .spectrum {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 29px;
+  height: 29px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #ffffff55;
+  box-shadow: inset 0 2px 4px #0005;
+}
+.swatches button[aria-pressed='true'] {
+  outline: 2px solid #ffdb93;
+  outline-offset: 2px;
+}
+.studio .spectrum {
+  background: conic-gradient(#e76852, #dfa847, #37aa94, #4273cd, #bc5caa, #e76852);
+  font-size: 21px;
+  text-shadow: 0 1px 5px #000;
+}
+.studio .spectrum input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.spectrum:focus-within {
+  outline: 2px solid #fff;
+}
+.sampleBack {
+  display: grid;
+  place-items: center;
+  font: 26px Georgia;
+  margin: 2px auto 8px;
+  width: 40px;
+  aspect-ratio: 0.73;
+  background: #36162e;
+  color: #ffd17f;
+  border: 3px double;
+  border-radius: 5px;
+}
+.savePreset {
+  align-items: flex-end;
+}
+.savePreset label,
+.savedLook button:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.savePreset button {
+  padding: 10px 14px;
+}
+.savedLook {
+  border-top: 1px solid #ffffff18;
+  padding: 6px 0;
+}
+.savedLook button:first-child {
+  padding: 6px;
+}
+.savedLook span {
+  width: 68px;
+  height: 42px;
+  background-size: cover;
+  border-radius: 6px;
+  border-bottom: 5px solid;
+  flex-shrink: 0;
+}
+@media (max-width: 1080px) {
+  .editing .hud button span {
+    display: none;
+  }
+  .editing .hud,
+  .editing .controls {
+    padding: 9px 10px;
+  }
+  .editing .hud button {
+    padding: 8px;
+  }
+  .editing .roomName h1 {
+    max-width: 26vw;
+    font-size: 19px;
+  }
+}
+@media (max-width: 880px) and (orientation: portrait) {
+  .tableLayout.editing {
+    grid-template-columns: 1fr;
+    grid-template-rows: 50dvh 50dvh;
+  }
+  .editing .salon {
+    height: 100%;
+    min-height: 0;
+    grid-template-rows: 1fr;
+  }
+  .editing .hud,
+  .editing .controls {
+    display: none;
+  }
+  .editing .stage {
+    height: 100%;
+  }
+  @container (aspect-ratio < 6/5) {
+    .editing .ring {
+      width: min(96cqw, 70cqh);
+      height: 97cqh;
+    }
+    .editing .plate {
+      font-size: clamp(8px, 2.85cqw, 13px);
+    }
+    .editing .s0 small {
+      font-size: 6px;
+    }
+    .editing .reactionAnchor {
+      width: 27px;
+    }
+  }
+  .editing .studio {
+    height: 100%;
+    border-top: 1px solid #906638;
+  }
+  .studioHead {
+    padding: 8px 18px 0;
+  }
+  .studioHead h2 {
+    font-size: 21px;
+    margin: 0;
+  }
+  .studioHead small {
+    display: none;
+  }
+  .studioFoot {
+    padding: 8px 16px;
+  }
+  .studioBody {
+    padding: 12px 16px;
+  }
+  .studio .themeTiles button {
+    min-height: 70px;
+  }
+  .studioTabs button,
+  .studioFoot button {
+    padding-block: 8px;
+  }
+}
+@media (max-width: 880px) and (orientation: landscape) {
+  .tableLayout.editing {
+    grid-template-columns: minmax(0, 1fr) 302px;
+  }
+  .editing .salon {
+    height: 100dvh;
+    min-height: 0;
+    grid-template-rows: 1fr;
+  }
+  .editing .hud,
+  .editing .controls {
+    display: none;
+  }
+  .studioHead {
+    padding: 8px 16px;
+  }
+  .studioHead h2 {
+    font-size: 20px;
+    margin: 0;
+  }
+  .studioHead small {
+    display: none;
+  }
+  .studioBody,
+  .studioFoot {
+    padding: 8px 14px;
+  }
+  .studioTabs button,
+  .studioFoot button {
+    padding-block: 7px;
+  }
+}
+@media (max-width: 550px) {
+  .tableLayout .hud {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 4px;
+    padding-inline: 7px;
+  }
+  .tableLayout .hud button {
+    padding: 6px;
+  }
+  .tableLayout .hud .preferences,
+  .tableLayout .viewTools {
+    gap: 2px;
+  }
+  .tableLayout .roomName h1 {
+    font-size: 16px;
+    max-width: 100%;
+  }
+  .tableLayout .roomName span {
+    font-size: 8px;
+    letter-spacing: 0;
+  }
+}
+
+@media (orientation: portrait) {
+  .scenery {
+    background-size: cover;
+  }
+  [data-room='lodge'] .scenery {
+    background-position: 3% center;
+  }
+  [data-room='ocean'] .scenery {
+    background-position: 20% center;
+  }
+}
+@media (max-width: 360px) {
+  .tableLayout .hud button {
+    padding: 4px;
+  }
+  .tableLayout .roomName h1 {
+    font-size: 14px;
+  }
+  .tableLayout .roomName span {
+    font-size: 7px;
+  }
+}
