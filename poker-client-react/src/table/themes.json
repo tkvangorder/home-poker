@@ -1,0 +1,33 @@
+{
+  "rooms": {
+    "skyline": {
+      "name":"The Skyline", "image":"/media/lounge.png", "sound":"/media/lounge.mp3", "description":"Club chatter", "effect":"sparkle",
+      "style":{"felt":"#14846b","texture":"Classic","rail":"#43252a","wood":"#592416","trim":"#d19546","accent":"#ffc081","glow":12,"brightness":70,"warmth":65,"shape":"Racetrack","back":"Crown","emblem":"Crown"}
+    },
+    "lodge": {
+      "name":"The Lodge", "image":"/media/lodge.png", "sound":"/media/lodge.mp3", "description":"Crackling fire", "effect":"fire",
+      "style":{"felt":"#296548","texture":"Velvet","rail":"#824328","wood":"#63331b","trim":"#b97543","accent":"#ff8c40","glow":26,"brightness":60,"warmth":88,"shape":"Oval","back":"Alpine","emblem":"Pines"}
+    },
+    "ocean": {
+      "name":"Ocean Club", "image":"/media/ocean.png", "sound":"/media/ocean.mp3", "description":"Rolling surf", "effect":"sun",
+      "style":{"felt":"#038c9b","texture":"Suede","rail":"#e5cfac","wood":"#a26034","trim":"#f0c790","accent":"#ffb586","glow":20,"brightness":84,"warmth":56,"shape":"Racetrack","back":"Waves","emblem":"Sun"}
+    },
+    "neon": {
+      "name":"Neon Nights", "image":"/media/neon.png", "sound":"/media/neon.mp3", "description":"Rain & synth", "effect":"rain",
+      "style":{"felt":"#233881","texture":"Diamond","rail":"#211935","wood":"#191730","trim":"#998ddc","accent":"#11edff","glow":90,"brightness":66,"warmth":8,"shape":"Octagon","back":"Prism","emblem":"Diamond"}
+    }
+  },
+  "options": {
+    "texture":["Classic","Suede","Velvet","Diamond"],
+    "shape":["Racetrack","Oval","Round","Octagon"],
+    "back":["Crown","Alpine","Waves","Prism"],
+    "emblem":["Crown","Pines","Sun","Diamond","None"]
+  },
+  "colors": {
+    "felt":{"Emerald":"#14846b","Forest":"#296548","Lagoon":"#038c9b","Burgundy":"#84203d","Indigo":"#233881","Amethyst":"#612e8d","Slate":"#374455"},
+    "rail":{"Espresso":"#43252a","Onyx":"#171521","Cognac":"#824328","Ivory":"#e5cfac","Wine":"#5b1725"},
+    "wood":{"Mahogany":"#592416","Walnut":"#63331b","Teak":"#a26034","Ebony":"#191730"},
+    "trim":{"Gold":"#d19546","Silver":"#babac2","Copper":"#b97543","Rose gold":"#e5a18e","Champagne":"#f0c790"},
+    "accent":{"Amber":"#ffc081","Flame":"#ff8c40","Cyan":"#11edff","Orchid":"#ca6bff","Mint":"#54ffd2"}
+  }
+}

@@ -4,4 +4,4 @@ plugins {
 }
 
 rootProject.name = "home-poker"
-include("poker-common", "poker-server", "poker-client-angular")
+include("poker-common", "poker-server", "poker-client-angular", "poker-client-react")

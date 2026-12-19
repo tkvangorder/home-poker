@@ -1,0 +1,81 @@
+# poker-client-react
+
+A React + React Three Fiber browser client for the home-poker server. Its look comes from the
+`react-poker` prototype: the themed rooms, the 3D felt and cards, reactions and the Studio. The
+game itself is the real server's: seating, buy-ins, blinds, betting, side pots and showdowns.
+
+It is a Vite app and a Gradle module. For deployment, Gradle builds it and packages it into the
+server jar, which serves it from the site root. For development, Vite serves it on its own with
+hot reload and proxies the API to a running server.
+
+## Run it
+
+Packaged into the server (what a deployment runs):
+
+```bash
+./gradlew :poker-server:bootRun      # builds this client, serves it at http://localhost:8080
+./gradlew :poker-server:bootJar      # the same client inside the deployable jar
+```
+
+Add `-Pclient=angular` to either command to package the Angular client instead.
+
+In development mode, separate from the server:
+
+```bash
+# 1. The server, with MongoDB running (docker-compose up) and the local profile for its dev defaults
+SPRING_PROFILES_ACTIVE=local ./gradlew :poker-server:bootRun
+
+# 2. The client
+cd poker-client-react
+npm install
+npm start            # http://localhost:5173
+```
+
+Vite proxies `/auth`, `/users`, `/cash-games`, `/files` and the `/ws` WebSocket to
+`http://localhost:8080`; set `POKER_SERVER` to point it elsewhere. The proxy rewrites the
+WebSocket `Origin` to the server's own, because the server accepts only same-origin and the
+Angular dev server's origin. That is why the client needs no server change.
+
+With the `local` profile, `admin` is an admin user and the registration passcode is `1234`.
+Register a few players, create a game from the lobby, buy in as each player, then start the game
+from the host key (top right, admins only).
+
+```bash
+npm test             # vitest: reducer, betting, buy-in, cards, choreography
+npm run build        # type-check and bundle into dist/ (Gradle: :poker-client-react:npmBuild)
+```
+
+## How it is put together
+
+| Path | What it does |
+| --- | --- |
+| `src/api/` | Wire types (from `command-event-spec.md`), REST calls and session, the reconnecting `GameSocket` |
+| `src/game/reducer.ts` | Pure `reduce(state, event) → { state, commands }`. Checks the game and per-table sequence numbers, drops repeats, and on a gap asks for a fresh snapshot instead of guessing |
+| `src/game/useGame.ts` | Owns one socket per game, feeds the reducer, sends the commands it asks for |
+| `src/game/betting.ts` | What the action bar may offer: call amount, min and max raise-to, pot-sized raises |
+| `src/game/buyIn.ts` | When to offer a seat, a rebuy or nothing; ported from the Angular client |
+| `src/table/Table.tsx` | The table view: seats rotated so you sit at the bottom, controls, HUD, notices |
+| `src/table/TableScene.tsx`, `choreography.ts` | The 3D layer. It reads the DOM cards' positions and animates deals, board cards and reveals |
+| `src/table/ActionBar.tsx` | Fold, check/call, bet/raise with presets, slider and keys F, C/K, R/B |
+| `src/table/Reactions.tsx`, `roomAudio.ts`, `Studio.tsx` | Emotes and thrown items (the server's enums), synthesised room sound, per-player room styling |
+| `src/lobby/` | Sign in, register, game list, create game |
+
+The DOM is the source of truth for layout and accessibility. The 3D scene only draws what the DOM
+lays out, and if WebGL is not available the CSS cards are shown instead.
+
+Files in `public/` live under `public/media/`, and Vite puts bundles under `assets/`. The server
+serves `/media/**` and `/assets/**` without a login, so a new static file belongs in one of those;
+anywhere else it would need an entry in `WebSecurityConfiguration`. Client routes (`/`,
+`/game/{id}`) must be listed in `SpaForwardingController`.
+
+## Privacy
+
+The client only shows what the server sends. The server strips other players' hole cards and
+intents. A folded player's cards stay hidden unless that player chose to show them.
+
+## Not done yet
+
+- **Pre-action intents** (`PlayerIntent`: check/fold in turn, call any): the server supports them,
+  but this client does not offer them yet.
+- Room styling is kept per player in `localStorage`, because the server has nowhere to keep it.
+  Each game's default room is derived from its id.
