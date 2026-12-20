@@ -71,7 +71,12 @@ export function betOrRaise(options: BetOptions, to: number): PlayerAction {
   return options.hasOpenBet ? { type: 'raise', amount } : { type: 'bet', amount }
 }
 
-/** A step for the slider and arrow keys: one small blind, or one cent at the micro stakes. */
-export function betStep(options: BetOptions): number {
-  return Math.max(1, options.smallBlind)
+/** What one click of a bet arrow is worth: a small blind or a big blind, as the player chose. */
+export function betStep(options: BetOptions, unit: 'SB' | 'BB'): number {
+  return Math.max(1, unit === 'SB' ? options.smallBlind : options.bigBlind)
+}
+
+/** The bet after one arrow click up (1) or down (-1), kept between the minimum and all in. */
+export function stepBet(options: BetOptions, to: number, direction: 1 | -1, step: number): number {
+  return clampTo(options, to + direction * step)
 }

@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PlayerAction } from '../api/types'
-import { betOptions, betOrRaise, betStep, checkOrCall, clampTo, potSized } from '../game/betting'
-import { formatMoney, parseDollars, toDollarText } from '../game/money'
+import { betOptions, betOrRaise, betStep, checkOrCall, clampTo, potSized, stepBet } from '../game/betting'
+import { formatAmount, formatBlinds, parseAmount, toAmountText } from '../game/money'
 import type { TableState } from '../game/reducer'
+import { useTableSettings } from '../game/settings'
+import { Icon } from './ui'
 
 /**
  * The player's controls when the action is on them: fold, check or call, and a
- * sized bet or raise. Keyboard: F folds, C checks or calls, R or B bets/raises.
+ * sized bet or raise. The bet is sized with the presets, the amount box or the arrows
+ * beside it; one arrow click is a small or a big blind, as chosen in the table settings.
+ * Keyboard: F folds, C checks or calls, R or B bets/raises, and the up and down arrow
+ * keys in the amount box work the arrows.
  */
 export function ActionBar({
   table,
@@ -20,8 +25,14 @@ export function ActionBar({
   act: (action: PlayerAction) => void
 }) {
   const options = betOptions(table, position, stack)
+  const { stepUnit, display } = useTableSettings()
+  const inBlinds = display === 'BB'
+  // What "1" typed in the amount box is worth.
+  const unit = inBlinds ? options.bigBlind : 100
+  const step = betStep(options, stepUnit)
+  const money = (cents: number) => formatAmount(cents, options.bigBlind, display)
   const [amount, setAmount] = useState(options.minTo)
-  const [text, setText] = useState(toDollarText(amount))
+  const [text, setText] = useState(toAmountText(amount, unit))
   const [sent, setSent] = useState(false)
   const turnKey = `${table.handNumber}:${table.phase}:${table.actionDeadline}`
   const lastTurn = useRef(turnKey)
@@ -32,12 +43,18 @@ export function ActionBar({
     lastTurn.current = turnKey
     const start = options.minTo
     setAmount(start)
-    setText(toDollarText(start))
+    setText(toAmountText(start, unit))
     setSent(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [turnKey])
 
   const raiseTo = clampTo(options, amount)
+
+  // The box changed between dollars and big blinds: show the same bet in the new unit.
+  useEffect(() => {
+    setText(toAmountText(raiseTo, unit))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unit])
   const allIn = raiseTo >= options.maxTo
 
   function send(action: PlayerAction) {
@@ -48,8 +65,9 @@ export function ActionBar({
   function choose(to: number) {
     const next = clampTo(options, to)
     setAmount(next)
-    setText(toDollarText(next))
+    setText(toAmountText(next, unit))
   }
+  const bump = (direction: 1 | -1) => choose(stepBet(options, raiseTo, direction, step))
 
   // Keyboard shortcuts, unless the player is typing somewhere.
   const latest = useRef({ options, raiseTo, send })
@@ -70,8 +88,8 @@ export function ActionBar({
     return () => window.removeEventListener('keydown', key)
   }, [])
 
-  const callLabel = options.toCall > 0 ? (options.callIsAllIn ? 'All in ' : 'Call ') + formatMoney(options.toCall) : 'Check'
-  const raiseLabel = (allIn ? 'All in ' : options.hasOpenBet ? 'Raise to ' : 'Bet ') + formatMoney(raiseTo)
+  const callLabel = options.toCall > 0 ? (options.callIsAllIn ? 'All in ' : 'Call ') + money(options.toCall) : 'Check'
+  const raiseLabel = (allIn ? 'All in ' : options.hasOpenBet ? 'Raise to ' : 'Bet ') + money(raiseTo)
   const presets: Array<[string, number]> = [
     ['Min', options.minTo],
     ['½ Pot', potSized(options, 0.5, table.currentBet)],
@@ -91,33 +109,53 @@ export function ActionBar({
               </button>
             ))}
           </div>
-          <input
-            type="range"
-            aria-label="Bet size"
-            min={options.minTo}
-            max={options.maxTo}
-            step={betStep(options)}
-            value={raiseTo}
-            onChange={(e) => choose(Number(e.target.value))}
-          />
-          <label className="amount">
-            <span>$</span>
-            <input
-              inputMode="decimal"
-              aria-label="Bet amount in dollars"
-              value={text}
-              onFocus={(e) => e.target.select()}
-              onChange={(e) => {
-                setText(e.target.value)
-                const cents = parseDollars(e.target.value)
-                if (cents != null) setAmount(clampTo(options, cents))
-              }}
-              onBlur={() => setText(toDollarText(raiseTo))}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-              }}
-            />
-          </label>
+          <div className="stepper">
+            <button
+              type="button"
+              className="arrow"
+              disabled={raiseTo <= options.minTo}
+              aria-label={'Lower bet by ' + money(step)}
+              title={'Lower bet by ' + money(step)}
+              onClick={() => bump(-1)}
+            >
+              <Icon name="down" />
+            </button>
+            <label className="amount">
+              {!inBlinds && <span>$</span>}
+              <input
+                inputMode="decimal"
+                autoComplete="off"
+                aria-label={inBlinds ? 'Bet amount in big blinds' : 'Bet amount in dollars'}
+                value={text}
+                onFocus={(e) => e.target.select()}
+                onChange={(e) => {
+                  setText(e.target.value)
+                  const cents = parseAmount(e.target.value, unit)
+                  if (cents != null) setAmount(clampTo(options, cents))
+                }}
+                onBlur={() => setText(toAmountText(raiseTo, unit))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                  else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                    e.preventDefault()
+                    bump(e.key === 'ArrowUp' ? 1 : -1)
+                  }
+                }}
+              />
+              {inBlinds && <span>BB</span>}
+              {display === 'BOTH' && <small>({formatBlinds(raiseTo, options.bigBlind)})</small>}
+            </label>
+            <button
+              type="button"
+              className="arrow"
+              disabled={raiseTo >= options.maxTo}
+              aria-label={'Raise bet by ' + money(step)}
+              title={'Raise bet by ' + money(step)}
+              onClick={() => bump(1)}
+            >
+              <Icon name="up" />
+            </button>
+          </div>
         </div>
       )}
       <div className="choices">
@@ -132,6 +170,40 @@ export function ActionBar({
             {raiseLabel} <kbd>R</kbd>
           </button>
         )}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * An invisible stand-in with the shape of the tallest action bar. The bar under the table
+ * always holds one, so the table keeps its size when the real action bar comes and goes.
+ * Being built from the same markup, it follows the action bar's styles at every screen size.
+ */
+export function ActionBarSpace() {
+  return (
+    <div className="actionBar actionBarSpace" aria-hidden="true">
+      <div className="countdown">Your turn</div>
+      <div className="sizing">
+        <div className="presets">
+          <button type="button" tabIndex={-1} disabled>
+            Min
+          </button>
+        </div>
+        <div className="stepper">
+          <button type="button" className="arrow" tabIndex={-1} disabled>
+            <Icon name="down" />
+          </button>
+          <label className="amount">
+            <span>$</span>
+            <input tabIndex={-1} disabled />
+          </label>
+        </div>
+      </div>
+      <div className="choices">
+        <button className="fold" tabIndex={-1} disabled>
+          Fold <kbd>F</kbd>
+        </button>
       </div>
     </div>
   )

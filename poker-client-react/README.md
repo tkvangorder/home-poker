@@ -56,7 +56,10 @@ npm run build        # type-check and bundle into dist/ (Gradle: :poker-client-r
 | `src/game/buyIn.ts` | When to offer a seat, a rebuy or nothing; ported from the Angular client |
 | `src/table/Table.tsx` | The table view: seats rotated so you sit at the bottom, controls, HUD, notices |
 | `src/table/TableScene.tsx`, `choreography.ts` | The 3D layer. It reads the DOM cards' positions and animates deals, board cards and reveals |
-| `src/table/ActionBar.tsx` | Fold, check/call, bet/raise with presets, slider and keys F, C/K, R/B |
+| `src/table/ActionBar.tsx` | Fold, check/call, bet/raise with presets, an amount box with up/down arrows, and keys F, C/K, R/B |
+| `src/table/ChatHints.tsx`, `src/game/chatHints.ts` | The last three chat messages, shown just above the bottom bar for about six seconds each while the chat is not on screen |
+| `ChatView`, `ChatBox` in `src/table/Panels.tsx` | The chat and hand log: a column beside the table from 1100px wide, otherwise a panel that slides out from the right over the table. A chat icon by Standings brings it out while it is hidden. The message box is separate and always on the table's bottom bar |
+| `src/game/settings.ts` | The player's table settings, kept in `localStorage`: whether a bet arrow steps by a small or a big blind, and whether amounts show in dollars, big blinds or both |
 | `src/table/Reactions.tsx`, `roomAudio.ts`, `Studio.tsx` | Emotes and thrown items (the server's enums), synthesised room sound, per-player room styling |
 | `src/lobby/` | Sign in, register, game list, create game |
 

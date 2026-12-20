@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { Choreographer, type CardSlot } from '../table/choreography'
-import { betOptions, betOrRaise, checkOrCall, potSized } from './betting'
+import { betOptions, betOrRaise, betStep, checkOrCall, potSized, stepBet, type BetOptions } from './betting'
 import { buyInPrompt, shouldGiveUpSeat } from './buyIn'
 import { cardIndex, cardParts, handName } from './cards'
-import { formatMoney, parseDollars } from './money'
+import { formatAmount, formatBlinds, formatMoney, parseAmount, parseDollars, toAmountText } from './money'
+import { addHints, HINT_LIFE, liveHints } from './chatHints'
+import type { LogEntry } from './reducer'
+import { DEFAULT_SETTINGS, normalizeSettings } from './settings'
 import { initialTable, type TableState } from './reducer'
 
 function table(extra: Partial<TableState>): TableState {
@@ -116,6 +119,63 @@ describe('cards and money', () => {
     expect(formatMoney(125000)).toBe('$1,250')
     expect(parseDollars('19.99')).toBe(1999)
     expect(parseDollars('')).toBeNull()
+  })
+})
+
+describe('amount display', () => {
+  it('shows an amount in dollars, big blinds or both', () => {
+    expect(formatBlinds(1250, 50)).toBe('25 BB')
+    expect(formatBlinds(75, 50)).toBe('1.5 BB')
+    expect(formatAmount(1250, 50, 'DOLLARS')).toBe('$12.50')
+    expect(formatAmount(1250, 50, 'BB')).toBe('25 BB')
+    expect(formatAmount(1250, 50, 'BOTH')).toBe('$12.50 (25 BB)')
+  })
+  it('reads and writes the bet box in dollars or in big blinds', () => {
+    expect(toAmountText(1250, 100)).toBe('12.50')
+    expect(toAmountText(1250, 200)).toBe('6.25')
+    expect(toAmountText(600, 200)).toBe('3')
+    expect(parseAmount('2.5', 200)).toBe(500)
+    expect(parseAmount('19.99', 100)).toBe(1999)
+    expect(parseAmount('', 200)).toBeNull()
+  })
+})
+
+describe('bet arrows', () => {
+  const options = { minTo: 400, maxTo: 5000, smallBlind: 100, bigBlind: 200 } as BetOptions
+  it('step by a small or a big blind', () => {
+    expect(betStep(options, 'SB')).toBe(100)
+    expect(betStep(options, 'BB')).toBe(200)
+  })
+  it('stay between the minimum bet and all in', () => {
+    expect(stepBet(options, 400, 1, 200)).toBe(600)
+    expect(stepBet(options, 600, -1, 200)).toBe(400)
+    expect(stepBet(options, 400, -1, 200)).toBe(400)
+    expect(stepBet(options, 4900, 1, 200)).toBe(5000)
+  })
+})
+
+describe('table settings', () => {
+  it('fall back to the defaults for anything unknown', () => {
+    expect(normalizeSettings(null)).toEqual(DEFAULT_SETTINGS)
+    expect(normalizeSettings({ stepUnit: 'CUSTOM', display: 'EUROS' })).toEqual(DEFAULT_SETTINGS)
+    expect(normalizeSettings({ stepUnit: 'SB', display: 'BOTH' })).toEqual({ stepUnit: 'SB', display: 'BOTH' })
+  })
+})
+
+describe('chat hints', () => {
+  const chat = (id: number, text = 'hi'): LogEntry => ({ id, kind: 'chat', text, time: '', senderId: 'fred' })
+  it('show chat for a few seconds', () => {
+    const hints = addHints([], [chat(1)], 1000)
+    expect(hints).toEqual([{ id: 1, senderId: 'fred', text: 'hi', expires: 1000 + HINT_LIFE }])
+    expect(liveHints(hints, 1000 + HINT_LIFE - 1)).toBe(hints)
+    expect(liveHints(hints, 1000 + HINT_LIFE)).toEqual([])
+  })
+  it('keep only the newest three, dropping the oldest first', () => {
+    const first = addHints([], [chat(1), chat(2), chat(3)], 0)
+    expect(addHints(first, [chat(4)], 10).map((h) => h.id)).toEqual([2, 3, 4])
+  })
+  it('leave out everything that is not chat', () => {
+    expect(addHints([], [{ id: 1, kind: 'action', text: 'Fred folds', time: '' }], 0)).toEqual([])
   })
 })
 
