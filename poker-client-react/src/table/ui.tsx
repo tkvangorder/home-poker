@@ -73,6 +73,10 @@ export interface CardView {
   motion?: Motion
   dim?: boolean
   win?: boolean
+  /** The viewer may press this card (their own hole card, not yet shown to the table). */
+  press?: boolean
+  /** The viewer's own hole card that the whole table can now see. */
+  shown?: boolean
 }
 
 /**
@@ -89,7 +93,7 @@ export function Cards({
   /** Empty places to draw after the cards (the board's undealt cards). */
   slots?: number
   className?: string
-  /** Makes face cards pressable, e.g. to show a hole card. */
+  /** Makes the face cards marked `press` pressable, e.g. to show a hole card. */
   onCard?: (index: number) => void
 }) {
   return (
@@ -100,7 +104,7 @@ export function Cards({
           'data-motion': c.motion?.motion,
           'data-value': c.value ?? undefined,
         }
-        const flags = (c.dim ? ' dim' : '') + (c.win ? ' win' : '')
+        const flags = (c.dim ? ' dim' : '') + (c.win ? ' win' : '') + (c.shown ? ' shown' : '')
         if (c.value == null)
           return (
             <span {...attributes} key={c.key} className={'card back' + flags} aria-label="Face-down card">
@@ -112,14 +116,16 @@ export function Cards({
           <>
             <b>{rank}</b>
             <em>{suit}</em>
+            {c.shown && <span className="shownTag">Shown</span>}
           </>
         )
-        return onCard ? (
+        return onCard && c.press ? (
           <button
+            title="Show this card to the table"
             {...attributes}
             key={c.key + '-' + c.value}
             className={'card front' + (red ? ' red' : '') + flags}
-            aria-label={label}
+            aria-label={label + ', click to show it to the table'}
             onClick={() => onCard(i)}
           >
             {face}
@@ -129,7 +135,7 @@ export function Cards({
             {...attributes}
             key={c.key + '-' + c.value}
             className={'card front' + (red ? ' red' : '') + flags}
-            aria-label={label}
+            aria-label={c.shown ? label + ', shown to the table' : label}
           >
             {face}
           </span>

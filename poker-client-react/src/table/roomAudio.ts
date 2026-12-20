@@ -204,6 +204,14 @@ export function createRoomAudio() {
       shuffle(pan * 0.5, 16, 1.2)
       shuffle(pan, 9, 0.9)
     },
+    /** A short rising flourish when this player wins a pot, `delay` seconds from now. */
+    fanfare(delay = 0) {
+      if (silent()) return
+      const at = ctx.currentTime + 0.02 + delay
+      ;[523, 659, 784, 1047].forEach((note, i) =>
+        tone('chips', at + i * 0.085, note, note, i === 3 ? 0.9 : 0.35, 0, 'triangle', 0.1)
+      )
+    },
     /** A soft two-note bell when the action reaches this player. */
     chime() {
       if (silent()) return
