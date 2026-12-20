@@ -3,12 +3,14 @@ import { getGame, isAdmin } from '../api/rest'
 import type { CashGameDetails, GameEvent, Session } from '../api/types'
 import { buyInPrompt, shouldGiveUpSeat } from '../game/buyIn'
 import { cardIndex, handName, isKnown, sameCard } from '../game/cards'
-import { formatMoney } from '../game/money'
+import { formatAmount, formatMoney } from '../game/money'
+import { useTableSettings } from '../game/settings'
 import { describeAction, seatViews, totalPot, viewedTable, type GameState, type SeatView, type TableState } from '../game/reducer'
 import { useGame, usePictures } from '../game/useGame'
-import { ActionBar } from './ActionBar'
+import { ActionBar, ActionBarSpace } from './ActionBar'
+import { ChatHints } from './ChatHints'
 import { Choreographer, pacing, type CardSlot } from './choreography'
-import { BuyInDialog, ChatPanel, HelpPanel, HostPanel, SoundPanel, StandingsPanel, type PanelName } from './Panels'
+import { BuyInDialog, ChatBox, ChatView, HelpPanel, HostPanel, SoundPanel, StandingsPanel, TableSettingsPanel, type PanelName } from './Panels'
 import { ReactionMenu, SymbolArt, useReactions } from './Reactions'
 import { createRoomAudio, type Mix, type RoomAudio } from './roomAudio'
 import { Environment, Studio, themes, useAppearance } from './Studio'
@@ -65,6 +67,21 @@ function savedFlag(key: string, fallback: boolean): boolean {
     return fallback
   }
 }
+/** How wide the window must be for the chat to sit beside the table rather than over it. */
+const CHAT_BESIDE_QUERY = '(min-width: 1100px)'
+
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches)
+  useEffect(() => {
+    const media = window.matchMedia(query)
+    const changed = () => setMatches(media.matches)
+    changed()
+    media.addEventListener('change', changed)
+    return () => media.removeEventListener('change', changed)
+  }, [query])
+  return matches
+}
+
 function saveFlag(key: string, value: boolean) {
   try {
     localStorage.setItem(key, String(value))
@@ -87,6 +104,10 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
   const pictures = usePictures(game.pictures)
 
   const table = viewedTable(game, me)
+  // Amounts on the table, the way the player chose to see them: dollars, big blinds or both.
+  const { display } = useTableSettings()
+  const bigBlind = table?.bigBlindAmount || game.bigBlind
+  const money = (cents: number) => formatAmount(cents, bigBlind, display)
   const player = game.players[me]
   const seated = player?.tableId != null && player.tableId === table?.tableId
   const myPosition = seated ? (player.seatPosition ?? null) : null
@@ -347,7 +368,10 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
   const seatedCount = Object.values(game.players).filter((p) => p.tableId != null).length
   const onClock = table?.actionPosition != null ? seats[table.actionPosition] : undefined
   const myTurn = !!table && myPosition != null && table.actionPosition === myPosition && inHand
+  // Two amounts: everything in play (bets on this street included), and the part of it
+  // already swept into the middle when earlier betting rounds closed.
   const potTotal = table ? totalPot(table) : 0
+  const committed = table ? table.pots.reduce((sum, p) => sum + p.amount, 0) : 0
 
   const announcement = (() => {
     if (connection.status === 'connecting' && !game.status) return 'Finding your table…'
@@ -370,7 +394,7 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
       for (const w of all) byUser.set(w.userId, (byUser.get(w.userId) ?? 0) + w.amount)
       if (byUser.size > 1) return 'Split pot'
       const [[userId, amount]] = [...byUser.entries()]
-      return (userId === me ? 'You win ' : (names[userId] ?? 'Winner') + ' wins ') + formatMoney(amount)
+      return (userId === me ? 'You win ' : (names[userId] ?? 'Winner') + ' wins ') + money(amount)
     }
     switch (table?.phase) {
       case 'DEAL':
@@ -428,9 +452,25 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
   }
   const lastChat = game.log.findLast((e) => e.kind === 'chat' && e.senderId !== me)?.id ?? 0
   const [seenChat, setSeenChat] = useState(lastChat)
+  // Messages from other players since the chat was last on screen.
+  const unreadChat = game.log.filter((e) => e.kind === 'chat' && e.senderId !== me && e.id > seenChat).length
+  // The chat is a column on the right. On a wide window it sits beside the table, open
+  // unless the player hid it; otherwise it slides out over the table and is collapsed to
+  // go back. While it is hidden a chat icon by Standings brings it out, and new messages
+  // are hinted on the table.
+  const chatBeside = useMediaQuery(CHAT_BESIDE_QUERY) && !editing
+  const [besideWanted, setBesideWanted] = useState(() => savedFlag('pokerReact.chatDock', true))
+  const [overOpen, setOverOpen] = useState(false)
+  const chatOnScreen = chatBeside ? besideWanted : overOpen
+  const sendChat = (message: string) => send({ commandId: 'send-chat-message', message })
+  const toggleChat = () => {
+    if (!chatBeside) return setOverOpen(!overOpen)
+    setBesideWanted(!besideWanted)
+    saveFlag('pokerReact.chatDock', !besideWanted)
+  }
   useEffect(() => {
-    if (panel === 'Table chat') setSeenChat(lastChat)
-  }, [panel, lastChat])
+    if (chatOnScreen) setSeenChat(lastChat)
+  }, [chatOnScreen, lastChat])
 
   let middle: React.ReactNode
   if (connection.status === 'closed') {
@@ -521,7 +561,7 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
     .join('　◆　')
 
   return (
-    <div className={'tableLayout' + (editing ? ' editing' : '')}>
+    <div className={'tableLayout' + (editing ? ' editing' : chatBeside && chatOnScreen ? ' chatBeside' : '')}>
       <main
         className="salon"
         data-room={look.theme}
@@ -589,6 +629,9 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
             >
               <Icon name="brush" />
             </button>
+            <button aria-label="Table settings" title="Table settings" onClick={() => open('Table settings')}>
+              <Icon name="gear" />
+            </button>
             <button aria-label="How to play" title="How to play" onClick={() => open('How to play')}>
               <Icon name="help" />
             </button>
@@ -626,27 +669,38 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
               </div>
             </div>
             <div className={'centerpiece ' + (!playing ? 'waiting' : '')} aria-live="polite">
+              {/* Both pot lines keep their place when empty, so the board does not move as they come and go. */}
+              {playing && (
+                <div className="potTotal" style={potTotal > 0 ? undefined : { visibility: 'hidden' }}>
+                  Total <b>{money(potTotal)}</b>
+                </div>
+              )}
               <div className="emblem" style={look.emblem === 'None' ? { visibility: 'hidden' } : {}}>
                 <Icon name={look.emblem === 'Crown' ? 'crown' : look.emblem} />
               </div>
               <div className="announcement">{announcement}</div>
+              {/* Above the board, not below it: under the board it ran into the player's own cards. */}
+              <div className="subline">{subline}</div>
               {playing ? (
                 <Cards cards={board.map(withMotion)} slots={5 - board.length} />
               ) : (
                 <small>◆　{game.gameName ? game.gameName.toUpperCase() : 'CARD ROOM'}　◆</small>
               )}
-              {potTotal > 0 && (
-                <div className="pot">
-                  <ChipStack amount={potTotal} />
-                  <span>Pot {formatMoney(potTotal)}</span>
+              {playing && (
+                <div
+                  className="pot"
+                  title="Chips committed in earlier betting rounds"
+                  style={committed > 0 ? undefined : { visibility: 'hidden' }}
+                >
+                  <ChipStack amount={committed} />
+                  <span>{money(committed)}</span>
                   {table && table.pots.length > 1 && (
                     <em>
-                      {table.pots.map((p, i) => (i === 0 ? 'Main ' : 'Side ') + formatMoney(p.amount)).join(' · ')}
+                      {table.pots.map((p, i) => (i === 0 ? 'Main ' : 'Side ') + money(p.amount)).join(' · ')}
                     </em>
                   )}
                 </div>
               )}
-              <div className="subline">{subline}</div>
             </div>
             {ringSeats.map(({ position, slot }) => (
               <Seat
@@ -656,6 +710,7 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
                 seat={seats[position]}
                 me={me}
                 table={table}
+                money={money}
                 cards={holeCards[position]?.map(withMotion)}
                 picture={seats[position] ? pictures[seats[position].userId] : undefined}
                 winner={!!seats[position] && winners.has(seats[position].userId) && handOver}
@@ -673,9 +728,9 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
               const style = toward(slot, betReach[slot] ?? 0.36)
               return (
                 style && (
-                  <div key={'bet' + seat.position} className="bet" style={style} aria-label={`${seat.name} bet ${formatMoney(seat.bet)}`}>
+                  <div key={'bet' + seat.position} className="bet" style={style} aria-label={`${seat.name} bet ${money(seat.bet)}`}>
                     <ChipStack amount={seat.bet} />
-                    <span>{formatMoney(seat.bet)}</span>
+                    <span>{money(seat.bet)}</span>
                   </div>
                 )
               )
@@ -689,29 +744,37 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
           </div>
         </div>
         <div className={'controls' + (myTurn ? ' acting' : '')}>
-          <button aria-label="Table chat" onClick={() => open('Table chat')}>
-            <Icon name="chat" />
-            <span>Chat</span>
-            {seenChat !== lastChat && <i />}
-          </button>
-          {middle}
-          <button aria-label="Standings" onClick={() => open('Standings')}>
-            <Icon name="scores" />
-            <span>Standings</span>
-          </button>
+          <div className="middle">
+            <ActionBarSpace />
+            {middle}
+          </div>
+          <ChatHints log={game.log} names={names} me={me} quiet={chatOnScreen} />
         </div>
+        <div className="tableBar">
+          <ChatBox send={sendChat} />
+          <div className="tableBarEnd">
+            {!chatOnScreen && (
+              <button
+                aria-label={unreadChat ? `Show chat, ${unreadChat} unread` : 'Show chat'}
+                title="Show chat"
+                className="showChat"
+                onClick={toggleChat}
+              >
+                <Icon name="chat" />
+                {unreadChat > 0 && <i aria-hidden="true">{unreadChat > 9 ? '9+' : unreadChat}</i>}
+              </button>
+            )}
+            <button aria-label="Standings" onClick={() => open('Standings')}>
+              <Icon name="scores" />
+              <span>Standings</span>
+            </button>
+          </div>
+        </div>
+        {!chatBeside && chatOnScreen && <ChatView game={game} me={me} beside={false} hide={toggleChat} />}
         {notice && (
           <p key={notice.id} className="notice" role="alert">
             {notice.text}
           </p>
-        )}
-        {panel === 'Table chat' && (
-          <ChatPanel
-            game={game}
-            me={me}
-            send={(message) => send({ commandId: 'send-chat-message', message })}
-            close={() => open('')}
-          />
         )}
         {panel === 'Standings' && <StandingsPanel game={game} me={me} pictures={pictures} close={() => open('')} />}
         {panel === 'Sound & effects' && (
@@ -727,6 +790,13 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
           />
         )}
         {panel === 'How to play' && <HelpPanel close={() => open('')} />}
+        {panel === 'Table settings' && (
+          <TableSettingsPanel
+            smallBlind={table?.smallBlindAmount || game.smallBlind}
+            bigBlind={table?.bigBlindAmount || game.bigBlind}
+            close={() => open('')}
+          />
+        )}
         {panel === 'Host controls' && (
           <HostPanel
             status={game.status}
@@ -741,6 +811,7 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
         {!panel && dialog}
       </main>
       {editing && <Studio settings={settings} me={me} />}
+      {chatBeside && chatOnScreen && <ChatView game={game} me={me} beside hide={toggleChat} />}
     </div>
   )
 }
@@ -751,6 +822,7 @@ function Seat({
   seat,
   me,
   table,
+  money,
   cards,
   picture,
   winner,
@@ -766,6 +838,8 @@ function Seat({
   seat: SeatView | undefined
   me: string
   table: TableState | null
+  /** An amount the way the player chose to see it. */
+  money: (cents: number) => string
   cards: CardView[] | undefined
   picture: string | undefined
   winner: boolean
@@ -809,7 +883,7 @@ function Seat({
     : seat.status === 'ALL_IN'
       ? 'All in'
       : seat.action
-        ? badgeFor(seat.action.type, 'amount' in seat.action ? seat.action.amount : 0)
+        ? badgeFor(seat.action.type, 'amount' in seat.action ? money(seat.action.amount) : '')
         : seat.status === 'WAITING' && table?.phase && table.phase !== 'WAITING_FOR_PLAYERS'
           ? 'Next hand'
           : null
@@ -822,7 +896,7 @@ function Seat({
   const describe = [
     seat.name,
     own ? 'you' : '',
-    formatMoney(seat.chipCount),
+    money(seat.chipCount),
     seat.action ? describeAction(seat.action) : '',
     seat.away ? 'away' : '',
     seat.connected ? '' : 'disconnected',
@@ -860,7 +934,7 @@ function Seat({
           {seat.name}
           {!seat.connected && <span className="offline" title="Disconnected" />}
         </b>
-        <span>{seat.status === 'ALL_IN' && seat.chipCount === 0 ? 'All in' : formatMoney(seat.chipCount)}</span>
+        <span>{seat.status === 'ALL_IN' && seat.chipCount === 0 ? 'All in' : money(seat.chipCount)}</span>
         {badge && <div className={'badge badge-' + badge.split(' ')[0].toLowerCase()}>{badge}</div>}
       </div>
       {seat.handDescription && <div className="handName">{seat.handDescription}</div>}
@@ -885,18 +959,18 @@ function Seat({
   )
 }
 
-function badgeFor(type: string, amount: number): string {
+function badgeFor(type: string, amount: string): string {
   switch (type) {
     case 'fold':
       return 'Fold'
     case 'check':
       return 'Check'
     case 'call':
-      return 'Call ' + formatMoney(amount)
+      return 'Call ' + amount
     case 'bet':
-      return 'Bet ' + formatMoney(amount)
+      return 'Bet ' + amount
     case 'raise':
-      return 'Raise ' + formatMoney(amount)
+      return 'Raise ' + amount
   }
   return type
 }

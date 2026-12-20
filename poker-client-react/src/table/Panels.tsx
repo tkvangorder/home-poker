@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { MAX_CHAT_LENGTH, type GameStatus } from '../api/types'
-import { formatMoney, parseDollars, toDollarText } from '../game/money'
+import { formatAmount, formatMoney, parseDollars, toDollarText, type AmountDisplay } from '../game/money'
+import { updateTableSettings, useTableSettings, type StepUnit } from '../game/settings'
 import type { GameState, LogEntry } from '../game/reducer'
 import type { Mix } from './roomAudio'
 import { Avatar, Icon } from './ui'
 
-export type PanelName = 'Table chat' | 'Standings' | 'Sound & effects' | 'How to play' | 'Host controls'
+export type PanelName = 'Standings' | 'Sound & effects' | 'How to play' | 'Host controls' | 'Table settings'
 
 /** A modal side panel. Escape, the close button or a click outside closes it. */
 function Drawer({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
@@ -36,26 +37,37 @@ function Drawer({ title, close, children }: { title: string; close: () => void; 
   )
 }
 
-export function ChatPanel({
+/**
+ * What has been said and the hand log: a column on the right. It sits beside the table
+ * when the window is wide, and slides out over the table otherwise. The box to say something is not here:
+ * it is always on the table (`ChatBox`).
+ */
+export function ChatView({
   game,
   me,
-  send,
-  close,
+  beside,
+  hide,
 }: {
   game: GameState
   me: string
-  send: (message: string) => boolean
-  close: () => void
+  /** A column beside the table, rather than a panel over it. */
+  beside: boolean
+  hide: () => void
 }) {
   const [tab, setTab] = useState<'chat' | 'log'>('chat')
-  const [failed, setFailed] = useState(false)
   const end = useRef<HTMLDivElement>(null)
   const entries = game.log.filter((e) => (tab === 'chat' ? e.kind === 'chat' : e.kind !== 'chat'))
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' })
   }, [entries.length, tab])
   return (
-    <Drawer title="Table chat" close={close}>
+    <aside className={'chatView ' + (beside ? 'beside' : 'over')} aria-label="Table chat">
+      <div className="chatViewHead">
+        <h2>Table chat</h2>
+        <button aria-label="Hide chat" title={beside ? 'Hide chat' : 'Back to the table'} onClick={hide}>
+          <Icon name="collapse" />
+        </button>
+      </div>
       <div className="drawerTabs">
         <button aria-pressed={tab === 'chat'} onClick={() => setTab('chat')}>
           Chat
@@ -72,33 +84,46 @@ export function ChatPanel({
         )}
         <div ref={end} />
       </div>
-      {tab === 'chat' && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            const input = e.currentTarget.elements.namedItem('message') as HTMLInputElement
-            const message = input.value.trim()
-            if (!message) return
-            if (send(message)) {
-              input.value = ''
-              setFailed(false)
-            } else setFailed(true)
-          }}
-        >
-          <input
-            autoFocus
-            placeholder="Message everyone in the game"
-            aria-label="Message"
-            maxLength={MAX_CHAT_LENGTH}
-            name="message"
-            required
-            autoComplete="off"
-          />
-          <button className="gold">Send</button>
-        </form>
+    </aside>
+  )
+}
+
+/** The box to say something to the game. Always on the table, whether or not the chat is open. */
+export function ChatBox({ send }: { send: (message: string) => boolean }) {
+  const [failed, setFailed] = useState(false)
+  return (
+    <form
+      className="chatBox"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const input = e.currentTarget.elements.namedItem('message') as HTMLInputElement
+        const message = input.value.trim()
+        if (!message) return
+        if (send(message)) {
+          input.value = ''
+          setFailed(false)
+        } else setFailed(true)
+      }}
+    >
+      <input
+        placeholder={failed ? 'Not connected. Try again in a moment.' : 'Say something'}
+        aria-label="Chat message"
+        aria-invalid={failed}
+        maxLength={MAX_CHAT_LENGTH}
+        name="message"
+        autoComplete="off"
+        enterKeyHint="send"
+        onChange={() => setFailed(false)}
+      />
+      <button className="gold" aria-label="Send chat message" title="Send">
+        Send
+      </button>
+      {failed && (
+        <span className="chatBoxError" role="alert">
+          Not sent: not connected. Try again in a moment.
+        </span>
       )}
-      {failed && <p role="alert">Not connected. Try again in a moment.</p>}
-    </Drawer>
+    </form>
   )
 }
 
@@ -215,6 +240,57 @@ export function SoundPanel({
   )
 }
 
+/** The player's own choices for the bet arrows and for how amounts are shown. */
+export function TableSettingsPanel({
+  smallBlind,
+  bigBlind,
+  close,
+}: {
+  smallBlind: number
+  bigBlind: number
+  close: () => void
+}) {
+  const { stepUnit, display } = useTableSettings()
+  const steps: Array<[StepUnit, string, number]> = [
+    ['SB', 'Small blind', smallBlind],
+    ['BB', 'Big blind', bigBlind],
+  ]
+  const displays: Array<[AmountDisplay, string, string]> = [
+    ['DOLLARS', 'Dollars', 'Dollars only, on the table and in your bet controls.'],
+    ['BB', 'Big blinds', 'Big blinds only, on the table and in your bet controls. Bets are typed in big blinds.'],
+    ['BOTH', 'Both', 'Dollars with big blinds in parentheses, on the table and in your bet controls.'],
+  ]
+  const stepCents = steps.find(([unit]) => unit === stepUnit)?.[2] ?? 0
+  return (
+    <Drawer title="Table settings" close={close}>
+      <div className="tableSettings">
+        <fieldset>
+          <legend>Arrows change the bet by</legend>
+          <div className="drawerTabs">
+            {steps.map(([unit, label]) => (
+              <button key={unit} type="button" aria-pressed={stepUnit === unit} onClick={() => updateTableSettings({ stepUnit: unit })}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {stepCents > 0 && <p>{formatAmount(stepCents, bigBlind, display)} per click</p>}
+        </fieldset>
+        <fieldset>
+          <legend>Show amounts in</legend>
+          <div className="drawerTabs">
+            {displays.map(([value, label]) => (
+              <button key={value} type="button" aria-pressed={display === value} onClick={() => updateTableSettings({ display: value })}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <p>{displays.find(([value]) => value === display)?.[2]}</p>
+        </fieldset>
+      </div>
+    </Drawer>
+  )
+}
+
 export function HelpPanel({ close }: { close: () => void }) {
   return (
     <Drawer title="How to play" close={close}>
@@ -227,8 +303,9 @@ export function HelpPanel({ close }: { close: () => void }) {
         round of betting comes before the flop and after each new card. The best five-card hand wins the pot.
       </p>
       <p>
-        On your turn, <b>Fold</b> (F), <b>Check</b> or <b>Call</b> (C), or <b>Bet</b> or <b>Raise</b> (R). Use the
-        slider, the amount box or the presets to size your bet. If your timer runs out you check or fold and are
+        On your turn, <b>Fold</b> (F), <b>Check</b> or <b>Call</b> (C), or <b>Bet</b> or <b>Raise</b> (R). Size your bet
+        with the presets, the amount box or the arrows beside it. Table settings (the gear) choose whether an arrow click
+        is a small or a big blind, and whether amounts show in dollars, big blinds or both. If your timer runs out you check or fold and are
         marked away until you say you are back.
       </p>
       <p>

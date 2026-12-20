@@ -455,7 +455,8 @@
     grid-template-rows: 1fr;
   }
   .editing .hud,
-  .editing .controls {
+  .editing .controls,
+  .editing .tableBar {
     display: none;
   }
   .editing .stage {
@@ -514,7 +515,8 @@
     grid-template-rows: 1fr;
   }
   .editing .hud,
-  .editing .controls {
+  .editing .controls,
+  .editing .tableBar {
     display: none;
   }
   .studioHead {

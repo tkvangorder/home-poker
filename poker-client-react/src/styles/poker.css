@@ -7,8 +7,16 @@
   font: 800 max(8px, .78cqw) system-ui; letter-spacing: .02em;
   color: #1d1206; background: var(--light); border-color: #6b4515;
 }
-.seat.acting .portrait { box-shadow: 0 0 0 .2cqw #ffe39b, 0 0 2.2cqw #ffc45ccc; }
-.seat.acting .plate { border-color: var(--light); }
+/* The seat on the clock: a bright ring and a pulsing glow around the portrait and the name plate,
+   so the action is easy to find from across the table. */
+.seat.acting .portrait { box-shadow: 0 0 0 .22cqw #ffe9ad; }
+.seat.acting .plate { border-color: #ffe9ad; background: linear-gradient(#4a3a1c, #1c1408); }
+.seat.acting .portrait::after, .seat.acting .plate::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: 0 0 0 max(2px, .16cqw) #ffe9ad, 0 0 max(14px, 1.9cqw) max(4px, .55cqw) #ffbe45;
+  animation: turnGlow 1.3s ease-in-out infinite;
+}
+@keyframes turnGlow { 50% { opacity: .4; } }
 .seat.folded .portrait, .seat.folded .plate { filter: saturate(.25) brightness(.62); }
 .seat.sittingOut .portrait, .seat.sittingOut .plate { filter: saturate(.5) brightness(.75); }
 .plate b { display: flex; align-items: center; justify-content: center; gap: 4px; }
@@ -90,6 +98,14 @@
 }
 
 /* ---------- pot ---------- */
+/* Everything in play, bets on this street included: at the top of the table's centre. */
+.potTotal {
+  display: inline-block; margin-bottom: .5cqw; padding: .25cqw 1.3cqw; border-radius: 2cqw;
+  font: 700 max(11px, 1.15cqw) system-ui; letter-spacing: .06em; text-transform: uppercase; color: #e9dcc0;
+  background: #06120ecc; border: 1px solid #f3cb7866; text-shadow: none; white-space: nowrap;
+}
+.potTotal b { margin-left: .5cqw; font-size: 1.3em; letter-spacing: 0; color: #ffdc91; text-transform: none; }
+/* The chips already in the middle from earlier betting rounds. */
 .pot {
   display: flex; align-items: center; justify-content: center; gap: .55cqw; flex-wrap: wrap;
   font: 800 max(11px, 1.15cqw) system-ui; color: #fff4dc; text-shadow: 0 1px 3px #000;
@@ -99,7 +115,12 @@
 .centerpiece .cards { position: relative; z-index: 1; }
 
 /* ---------- the bar under the table ---------- */
-.controls.acting { grid-template-columns: auto 1fr auto; gap: 12px; align-items: end; }
+.controls { align-items: end; }
+/* The middle of the bar is as tall as the full action bar at all times (see ActionBarSpace),
+   so the table above it does not resize when it becomes your turn. */
+.middle { display: grid; min-width: 0; }
+.middle > * { grid-area: 1 / 1; align-self: end; justify-self: center; }
+.actionBarSpace { visibility: hidden; pointer-events: none; width: 0; overflow: hidden; white-space: nowrap; }
 .waitingNote {
   justify-self: center; padding: 12px 22px; border-radius: 25px; color: #e6d8c2;
   background: #0d0b10b3; border: 1px solid #ac865640; font: 600 14px system-ui;
@@ -115,13 +136,17 @@
   font: 700 10px system-ui; opacity: .55; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; margin-left: 4px;
 }
 .sizing {
-  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px;
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
   padding: 8px 12px; border-radius: 18px; background: #0d0b10d9; border: 1px solid #ac865660;
 }
+.stepper { display: flex; align-items: center; gap: 8px; }
+.controls .stepper .arrow { padding: 0; width: 38px; height: 38px; justify-content: center; border-radius: 50%; box-shadow: none; flex: none; }
+.stepper .arrow svg { stroke-width: 3; }
+.stepper .arrow:disabled { opacity: .35; cursor: default; }
+.sizing .amount small { font: 600 12px system-ui; letter-spacing: 0; color: #d1c3a8; margin-left: 4px; white-space: nowrap; }
 .sizing .presets { display: flex; gap: 4px; }
 .presets button { padding: 6px 10px !important; font-size: 12px; border-radius: 14px !important; box-shadow: none !important; }
 .presets button[aria-pressed='true'] { color: #2c1608; background: var(--light); }
-.sizing input[type='range'] { accent-color: var(--light); padding: 0; width: 100%; }
 .sizing .amount, .buyIn .money { display: flex; align-items: center; gap: 2px; font-weight: 800; color: var(--light); }
 .sizing .amount input { width: 84px; padding: 7px 8px; text-align: right; font-weight: 800; color: #fff4dc; background: #1b1820; border-color: #ac865680; }
 .countdown { justify-self: center; font: 800 12px system-ui; letter-spacing: .12em; text-transform: uppercase; color: var(--light); }
@@ -134,13 +159,20 @@
   padding: 10px 18px; border-radius: 14px; font: 600 14px system-ui; text-align: center;
   box-shadow: 0 8px 30px #0009;
 }
-.salon .notice { bottom: 96px; background: #2a1518f2; border: 1px solid #ff9f8a; color: #ffd9cf; animation: badgeIn .25s ease-out; }
+.salon .notice { bottom: 140px; background: #2a1518f2; border: 1px solid #ff9f8a; color: #ffd9cf; animation: badgeIn .25s ease-out; }
 .salon .connection { top: 74px; background: #1c1a10f2; border: 1px solid #ffd27a; color: #ffeebf; }
 
 /* ---------- drawers ---------- */
 .drawerTabs { display: flex; gap: 4px; margin-bottom: 12px; }
 .drawerTabs button { flex: 1; border: 1px solid #ffffff22; }
 .drawerTabs button[aria-pressed='true'] { color: #2c1608; background: var(--light, #ffdc91); }
+.tableSettings fieldset { border: 0; padding: 0; margin: 0 0 22px; }
+.tableSettings legend { padding: 0; margin-bottom: 8px; color: #f3e5d2; font-size: 15px; }
+.tableSettings .drawerTabs { margin-bottom: 8px; }
+/* The same look as the option buttons in Customize table (`.choices` in studio.css). */
+.tableSettings .drawerTabs button { justify-content: center; padding: 9px 10px; border-radius: 14px; color: #d1c8c2; background: #ffffff08; border: 1px solid #ffffff22; box-shadow: none; }
+.tableSettings .drawerTabs button[aria-pressed='true'] { color: #ffda93; border-color: #ffcc80; background: #6740205c; }
+.tableSettings p { margin: 0; font-size: 13px; }
 .conversation { min-height: 180px; display: flex; flex-direction: column; }
 .conversation .line { margin: 4px 0; font-size: 14px; display: flex; gap: 8px; align-items: baseline; }
 .conversation .line > b { flex: none; }
@@ -182,9 +214,10 @@ button.danger { color: #fff; background: #a3302b; border-color: #ff9f8a; }
 @media (max-width: 760px), (max-height: 680px) {
   .actionBar .choices button { padding: 11px 8px; font-size: 13px; }
   .actionBar kbd { display: none; }
-  .sizing { grid-template-columns: 1fr auto; padding: 6px 8px; }
-  .sizing .presets { grid-column: 1 / -1; justify-content: space-between; }
-  .controls.acting { grid-template-columns: auto 1fr auto; gap: 6px; }
+  .sizing { flex-direction: column; align-items: stretch; gap: 6px; padding: 6px 8px; }
+  .sizing .presets { justify-content: space-between; }
+  .stepper { justify-content: center; }
+  .controls .stepper .arrow { width: 34px; height: 34px; }
 }
 @container (aspect-ratio < 6/5) {
   .badge { font-size: max(9px, 2.3cqw); padding: .3cqw 1.6cqw; border-radius: 2cqw; }
@@ -192,9 +225,122 @@ button.danger { color: #fff; background: #a3302b; border-color: #ff9f8a; }
   .chipStack { width: max(14px, 3.6cqw); height: max(14px, 3.6cqw); }
   .dealerButton { width: max(18px, 4.6cqw); font-size: max(10px, 2.4cqw); }
   .pot { font-size: max(11px, 3cqw); }
+  .potTotal { font-size: max(11px, 2.8cqw); padding: .5cqw 2.6cqw; border-radius: 4cqw; }
   .handName { font-size: max(9px, 2.2cqw); }
 }
 @media (prefers-reduced-motion: reduce) {
   .badge, .countdown.urgent, .salon .notice { animation: none; }
+  .seat.acting .portrait::after, .seat.acting .plate::after { animation: none; }
   .dealerButton { transition: none; }
 }
+
+/* ---------- the bar along the bottom: chat, the message box, standings ---------- */
+.salon { grid-template-rows: auto 1fr auto auto; }
+.controls, .controls.acting { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 6px; position: relative; }
+.middle { width: 100%; }
+.tableBar { display: flex; align-items: center; gap: 10px; padding: 4px 3vw max(12px, env(safe-area-inset-bottom)); }
+.tableBarEnd { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.tableBarEnd button {
+  display: flex; align-items: center; gap: 10px; flex: none; color: inherit; padding: 9px 16px; border-radius: 25px;
+  background: linear-gradient(#24202ce6, #100e14eb); border: 1px solid #ac865686; box-shadow: 0 4px 14px #0006;
+}
+.tableBarEnd button:hover { border-color: var(--light); filter: brightness(1.2); }
+.tableBarEnd .showChat { padding: 9px 11px; position: relative; }
+/* How many messages are unread while the chat is hidden. */
+.tableBarEnd .showChat i {
+  position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+  display: grid; place-items: center; font: 800 11px system-ui; font-style: normal;
+  color: #06231a; background: #80efbe; border: 2px solid #120e10; box-shadow: 0 2px 6px #0008;
+}
+.chatBox { position: relative; display: flex; align-items: center; gap: 6px; flex: 0 1 420px; min-width: 0; }
+.chatBox input {
+  flex: 1; min-width: 0; padding: 9px 14px; border-radius: 25px; font-weight: 500;
+  color: #f4ead9; background: #0d0b10d9; border: 1px solid #ac865686;
+}
+.chatBox input::placeholder { color: #a99c8c; }
+.chatBox input:focus-visible { outline: 2px solid var(--light); outline-offset: 1px; }
+.chatBox input[aria-invalid='true'] { border-color: #ff9f8a; }
+.chatBox button { flex: none; padding: 9px 16px; border-radius: 25px; }
+.chatBoxError {
+  position: absolute; left: 0; bottom: calc(100% + 6px); padding: 6px 12px; border-radius: 10px; white-space: nowrap;
+  font: 600 13px system-ui; color: #ffd9cf; background: #2a1518f2; border: 1px solid #ff9f8a;
+}
+
+/* ---------- chat hints: the last few messages, shown just above the bottom bar ---------- */
+/* On a wide table they sit in the gutter to the left of the action bar, clear of the table. */
+.chatHints {
+  position: absolute; left: 3vw; bottom: 6px; z-index: 4; pointer-events: none;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  width: min(320px, calc(50% - 320px - 3vw - 16px));
+}
+.chatHints p {
+  margin: 0; padding: 7px 12px; border-radius: 14px 14px 14px 4px; max-width: 100%;
+  font: 500 14px/1.35 system-ui; color: #f4ead9;
+  background: #100e14e6; border: 1px solid #ac865680; box-shadow: 0 4px 14px #0007;
+  animation: hint var(--life, 6s) ease-out forwards;
+}
+/* A long message is cut to two lines. */
+.chatHints span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.chatHints b { color: var(--light, #ffdc91); margin-right: 7px; }
+@keyframes hint {
+  0% { opacity: 0; transform: translateY(8px); }
+  4%, 85% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+/* No gutter (a narrow window, or the table sharing it with Customize table): the hints take
+   the bar's width, above the waiting note, and move above the bar while the action bar is in use. */
+@media (max-width: 1199px) {
+  .chatHints { left: 12px; bottom: 58px; width: min(320px, calc(100% - 24px)); }
+  .chatHints p { font-size: 13px; padding: 5px 10px; }
+  .controls.acting .chatHints { bottom: calc(100% + 6px); }
+}
+.editing .chatHints { left: 12px; bottom: 58px; width: min(320px, calc(100% - 24px)); }
+.editing .controls.acting .chatHints { bottom: calc(100% + 6px); }
+
+/* ---------- the chat itself: a column beside the table, or a panel that slides over it ---------- */
+.tableLayout.chatBeside { display: grid; grid-template-columns: minmax(0, 1fr) clamp(260px, 24vw, 320px); }
+.chatView {
+  min-height: 0; display: flex; flex-direction: column; padding: 16px 16px 18px; z-index: 5;
+  color: #f8efdf; background: linear-gradient(145deg, #201d28, #100f17 75%);
+  border-left: 1px solid #674c35; box-shadow: -8px 0 36px #08060955;
+  animation: chatOut .22s ease-out;
+}
+@keyframes chatOut { from { opacity: .35; translate: 24px 0; } }
+.chatView.beside { height: 100dvh; }
+/* Over the table: down the right side, from the top to just above the action bar and the
+   message box, so both stay in reach while the chat is out. */
+.tableLayout:not(.editing) .hud { grid-row: 1; }
+.tableLayout:not(.editing) .stage { grid-row: 2; }
+.tableLayout:not(.editing) .controls { grid-row: 3; }
+.tableLayout:not(.editing) .tableBar { grid-row: 4; }
+.hud, .stage, .controls, .tableBar { grid-column: 1; }
+.chatView.over {
+  grid-column: 1; grid-row: 1 / 3; justify-self: end; width: min(340px, 88%);
+  background: linear-gradient(145deg, #201d28f7, #100f17f7 75%); border-bottom: 1px solid #674c35; border-radius: 0 0 0 18px;
+}
+.editing .chatView.over { position: absolute; top: 0; right: 0; bottom: 0; }
+.chatViewHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.chatViewHead h2 { margin: 0; font-size: 22px; }
+.chatViewHead button { padding: 6px; color: #d9c9ba; }
+.chatView .drawerTabs button { padding: 8px; border-radius: 12px; justify-content: center; }
+.chatView .conversation { flex: 1; min-height: 0; max-height: none; overflow: auto; overflow-wrap: anywhere; scrollbar-width: thin; scrollbar-color: #554c4b transparent; }
+.chatView .conversation p { color: #e1d5ca; line-height: 1.55; }
+.chatView .conversation b { color: #ffdc91; }
+
+@media (max-width: 760px), (max-height: 680px) {
+  .tableBar { padding: 2px 12px max(8px, env(safe-area-inset-bottom)); gap: 6px; }
+  .tableBarEnd { gap: 6px; }
+  .tableBarEnd button, .tableBarEnd .showChat { padding: 8px 10px; }
+  .tableBarEnd button span { display: none; }
+  .chatBox { flex: 1; }
+  .chatBox input { padding: 8px 12px; }
+  .chatBox button { padding: 8px 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  @keyframes hint { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+  .chatView { animation: none; }
+}
+
+/* The line under the announcement ("Your turn", "Everyone else folded"). It keeps its
+   height when empty, so the board below it does not move. */
+.subline { min-height: 1.3em; line-height: 1.3; margin-bottom: .35cqw; }
