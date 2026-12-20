@@ -6,6 +6,7 @@ import { cardIndex, cardParts, handName } from './cards'
 import { formatAmount, formatBlinds, formatMoney, parseAmount, parseDollars, toAmountText } from './money'
 import { addHints, HINT_LIFE, liveHints } from './chatHints'
 import type { LogEntry } from './reducer'
+import { chipCounts, payouts } from './payouts'
 import { DEFAULT_SETTINGS, normalizeSettings } from './settings'
 import { initialTable, type TableState } from './reducer'
 
@@ -211,5 +212,40 @@ describe('choreography', () => {
     expect(shown.motions['s2-0']).toEqual({ motion: 'flip', order: 0 })
     expect(shown.motions['s2-1']).toEqual({ motion: 'flip', order: 0 })
     expect(c.update({ slots, dealOrder, pan })).toBe(shown)
+  })
+})
+
+describe('payouts', () => {
+  const winner = (seatPosition: number, amount: number) => ({
+    seatPosition,
+    userId: 'u' + seatPosition,
+    amount,
+    handDescription: '',
+    winningCards: [],
+  })
+
+  it('adds up what a winner collects across pots, largest first', () => {
+    const list = payouts([
+      { potIndex: 0, potAmount: 300, winners: [winner(2, 150), winner(4, 150)] },
+      { potIndex: 1, potAmount: 200, winners: [winner(4, 200)] },
+    ])
+    expect(list).toEqual([
+      { userId: 'u4', seatPosition: 4, amount: 350 },
+      { userId: 'u2', seatPosition: 2, amount: 150 },
+    ])
+  })
+
+  it('has nothing to pay when there are no results', () => {
+    expect(payouts([])).toEqual([])
+  })
+
+  it('sends chips in proportion, with a few for even the smallest share', () => {
+    expect(chipCounts([{ userId: 'a', seatPosition: 1, amount: 500 }])).toEqual([12])
+    expect(
+      chipCounts([
+        { userId: 'a', seatPosition: 1, amount: 900 },
+        { userId: 'b', seatPosition: 2, amount: 100 },
+      ])
+    ).toEqual([11, 4])
   })
 })

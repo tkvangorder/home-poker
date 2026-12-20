@@ -4,10 +4,12 @@ import type { CashGameDetails, GameEvent, Session } from '../api/types'
 import { buyInPrompt, shouldGiveUpSeat } from '../game/buyIn'
 import { cardIndex, handName, isKnown, sameCard } from '../game/cards'
 import { formatAmount, formatMoney } from '../game/money'
+import { payouts, type Payout } from '../game/payouts'
 import { useTableSettings } from '../game/settings'
 import { describeAction, seatViews, totalPot, viewedTable, type GameState, type SeatView, type TableState } from '../game/reducer'
 import { useGame, usePictures } from '../game/useGame'
 import { ActionBar, ActionBarSpace } from './ActionBar'
+import { arrivalMs, Celebration } from './Celebration'
 import { ChatHints } from './ChatHints'
 import { Choreographer, pacing, type CardSlot } from './choreography'
 import { BuyInDialog, ChatBox, ChatView, HelpPanel, HostPanel, SoundPanel, StandingsPanel, TableSettingsPanel, type PanelName } from './Panels'
@@ -199,7 +201,8 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
     holeCards[seat.position] = seat.cards.map((c, i) => {
       const value = isKnown(c, own) ? cardIndex(c.card) : null
       const win = value != null && showdown && winning.some((w) => sameCard(w, c.card))
-      return { key: `s${seat.position}-${i}`, value, win, dim: folded || (showdown && value != null && !win) }
+      // Our own card the table has not seen can be turned over once the hand is decided.
+      return { key: `s${seat.position}-${i}`, value, win, dim: folded || (showdown && value != null && !win), press: own && !c.showCard, shown: own && c.showCard }
     })
     holeCards[seat.position].forEach((c, i) => slots.push({ key: c.key, value: c.value, seat: seat.position, index: i }))
   }
@@ -289,6 +292,9 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
 
   // ----- sounds and notices from the event stream -----
   const [notice, setNotice] = useState<{ id: number; text: string } | null>(null)
+  // The pot being pushed to its winners. Set by the event, not by the state, so joining
+  // or reconnecting after a hand ended does not replay it.
+  const [payout, setPayout] = useState<{ id: number; list: Payout[] } | null>(null)
   useEffect(
     () =>
       subscribe((event: GameEvent, state: GameState) => {
@@ -312,8 +318,11 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
             if (here(event)) audio.current?.chips(panRef.current(event.seatPosition), 0.4)
             break
           case 'showdown-result': {
-            const first = event.potResults[0]?.winners[0]
-            if (here(event) && first) audio.current?.sweep(panRef.current(first.seatPosition))
+            const list = payouts(event.potResults)
+            if (!here(event) || !list.length) break
+            audio.current?.sweep(panRef.current(list[0].seatPosition))
+            if (list.some((p) => p.userId === me)) audio.current?.fanfare(reducedMotion() ? 0 : arrivalMs(12) / 1000)
+            setPayout({ id: Date.now(), list })
             break
           }
           case 'action-on-player':
@@ -323,6 +332,11 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
       }),
     [subscribe, me]
   )
+  useEffect(() => {
+    if (!payout) return
+    const timer = setTimeout(() => setPayout(null), 5000)
+    return () => clearTimeout(timer)
+  }, [payout])
   useEffect(() => {
     if (!notice) return
     const timer = setTimeout(() => setNotice(null), 4200)
@@ -372,6 +386,9 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
   // already swept into the middle when earlier betting rounds closed.
   const potTotal = table ? totalPot(table) : 0
   const committed = table ? table.pots.reduce((sum, p) => sum + p.amount, 0) : 0
+  // Once the hand is decided the pot belongs to its winners: it leaves the middle.
+  const awarded = !!table?.potResults?.length
+  const won = handOver && awarded
 
   const announcement = (() => {
     if (connection.status === 'connecting' && !game.status) return 'Finding your table…'
@@ -442,7 +459,9 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
     !!mySeat?.cards?.some((c) => !c.showCard) &&
     (table?.phase === 'SHOWDOWN' || table?.phase === 'HAND_COMPLETE') &&
     !!table
-  const showCards = (cardIndexes?: number[]) => {
+  /** How many of our cards the table has not seen. */
+  const hiddenCards = mySeat?.cards?.filter((c) => !c.showCard).length ?? 0
+  const showCards = (cardIndexes: number[]) => {
     if (table) send({ commandId: 'show-cards', tableId: table.tableId, cardIndexes })
   }
   const leave = () => {
@@ -500,9 +519,10 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
     )
   } else if (canShow) {
     middle = (
-      <button className="advance" onClick={() => showCards()}>
-        Show my cards
-      </button>
+      <div className="waitingNote showReminder" aria-live="polite">
+        <Icon name="eye" />
+        {hiddenCards > 1 ? 'Click a card to show it to the table' : 'Click your other card to show it too'}
+      </div>
     )
   } else if (admin && game.status === 'SEATING' && seatedCount >= 2) {
     middle = (
@@ -646,7 +666,7 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
           </p>
         )}
         <div className="stage">
-          <div ref={ring} className={'ring ' + (flat ? 'classic' : top ? 'model overhead' : 'model angled')}>
+          <div ref={ring} className={'ring ' + (flat ? 'classic' : top ? 'model overhead' : 'model angled') + (won ? ' handWon' : '')}>
             {!flat && (
               <ViewBoundary failed={viewFailed}>
                 <TableScene
@@ -668,10 +688,10 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
                 </div>
               </div>
             </div>
-            <div className={'centerpiece ' + (!playing ? 'waiting' : '')} aria-live="polite">
+            <div className={'centerpiece ' + (!playing ? 'waiting' : won ? 'won' : '')} aria-live="polite">
               {/* Both pot lines keep their place when empty, so the board does not move as they come and go. */}
               {playing && (
-                <div className="potTotal" style={potTotal > 0 ? undefined : { visibility: 'hidden' }}>
+                <div className="potTotal" style={potTotal > 0 && !awarded ? undefined : { visibility: 'hidden' }}>
                   Total <b>{money(potTotal)}</b>
                 </div>
               )}
@@ -690,7 +710,7 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
                 <div
                   className="pot"
                   title="Chips committed in earlier betting rounds"
-                  style={committed > 0 ? undefined : { visibility: 'hidden' }}
+                  style={committed > 0 && !awarded ? undefined : { visibility: 'hidden' }}
                 >
                   <ChipStack amount={committed} />
                   <span>{money(committed)}</span>
@@ -741,6 +761,7 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
               </div>
             )}
             {reactionsOn && reactions.overlay}
+            {payout && <Celebration key={payout.id} payouts={payout.list} me={me} ring={ring} money={money} />}
           </div>
         </div>
         <div className={'controls' + (myTurn ? ' acting' : '')}>
