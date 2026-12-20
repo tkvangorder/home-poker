@@ -25,32 +25,22 @@ dependencies {
 // ---------------------------------------------------------------------------
 // Browser client packaging.
 //
-// One client is packaged into the server: the React client by default, or the
-// Angular one with `-Pclient=angular`. Both serve the same routes (`/` and
-// `/game/{id}`) from the site root, so only one can be served at a time.
+// The React client (:poker-client-react) is packaged into the server and served
+// from the site root.
 //
 // The compiled client is copied into build/client-resources/static, a directory
 // that is deliberately NOT an output of processResources. Only bootJar and
 // bootRun depend on it, so `./gradlew :poker-server:test` never builds the
 // client or downloads Node.
 // ---------------------------------------------------------------------------
-def clients = [
-    react  : [project: ':poker-client-react', dist: 'poker-client-react/dist'],
-    angular: [project: ':poker-client-angular', dist: 'poker-client-angular/dist/poker-client-angular/browser'],
-]
-def clientName = (findProperty('client') ?: 'react').toString()
-def client = clients[clientName]
-if (client == null) {
-    throw new GradleException("Unknown client '${clientName}'. Use -Pclient=react or -Pclient=angular.")
-}
 def clientResources = layout.buildDirectory.dir('client-resources')
 
-// Sync, not Copy: switching clients must not leave the other one's files behind.
+// Sync, not Copy: files a newer client build no longer produces must not linger.
 tasks.register('copyClientAssets', Sync) {
-    description = "Copies the compiled ${clientName} client into the server static resources."
+    description = 'Copies the compiled React client into the server static resources.'
     group = 'build'
-    dependsOn "${client.project}:npmBuild"
-    from(rootProject.file(client.dist))
+    dependsOn ':poker-client-react:npmBuild'
+    from(rootProject.file('poker-client-react/dist'))
     into(clientResources.map { it.dir('static') })
 }
 

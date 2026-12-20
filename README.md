@@ -3,7 +3,7 @@
 This is a sandbox environment for experimenting with Spring to implement a poker server for use as a "remote" home game.
 There are surprisingly few choices out there to simulate a private home game. This project is an attempt to scratch that
 itch while giving us an excuse to study WebSockets, Loom, and structured concurrency. The server lives in `poker-server`
-and an Angular client lives in `poker-client-angular`; a production build packages both into one jar.
+and a React client lives in `poker-client-react`; a production build packages both into one jar.
 
 ## Dev Setup
 
@@ -21,7 +21,7 @@ project provides a docker-compose file for starting up a mongo server within a d
 
 1. Ensure docker or podman are installed and running on your machine
 2. Start the Mongo database (from the root directory of the poker-server) via `docker-compose up`
-3. Build and run the server (from the root directory) via `./gradlew :poker-server:bootRun`. The first run downloads Node and builds the Angular client; open `http://localhost:8080/` for the UI.
+3. Build and run the server (from the root directory) via `./gradlew :poker-server:bootRun`. The first run downloads Node and builds the React client; open `http://localhost:8080/` for the UI.
 4. Register an admin user using the rest endpoint `http://localhost:8080/auth/register`. `bootRun` uses the `local`
    Spring profile, whose defaults (`poker-server/src/main/resources/application-local.yml`) are the admin login ID
    `admin` and the registration passcode `1234`. To run the server another way (an IDE or the jar) for development,
@@ -56,9 +56,9 @@ Login and registration limits are kept per visitor address. Behind Cloudflare Tu
 that admin. The role is given at registration and stored with the user, so changing the list later does not change
 accounts that already exist.
 
-## Angular client
+## React client
 
-`poker-client-angular` is the browser UI. For a fast dev loop run `npm start` inside that directory while the server runs; the Angular dev server on `http://localhost:4200` proxies API and WebSocket calls to `:8080`. See `poker-client-angular/README.md`.
+`poker-client-react` is the browser UI. For a fast dev loop run `npm start` inside that directory while the server runs; the Vite dev server on `http://localhost:5173` proxies API and WebSocket calls to `:8080`. See [poker-client-react/README.md](poker-client-react/README.md).
 
 ## REST Clients!
 
@@ -80,4 +80,4 @@ See [command-event-spec.md](poker-server/src/main/resources/static/command-event
 
 - [deployment.md](deployment.md): the plan for hosting a beta on DigitalOcean behind Cloudflare.
 - [cash-game-state-management.md](cash-game-state-management.md): game- and table-level state machines and hand flow.
-- [design-decisions.md](design-decisions.md): the reasoning behind shipped features (event sequencing, replay, disconnect eviction, the combined build, the Phaser table, and more).
+- [design-decisions.md](design-decisions.md): the reasoning behind shipped features (event sequencing, replay, disconnect eviction, the combined build, the React table, and more).

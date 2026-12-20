@@ -29,8 +29,8 @@ public class WebSecurityConfiguration {
         .authorizeHttpRequests(
             (requests) -> requests
                 .requestMatchers("/auth/**", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/ws/**", "/command-event-spec.md").permitAll()
-                // Client shell and static assets (React or Angular, whichever is packaged). The client authenticates its own API calls with a bearer token.
-                .requestMatchers(HttpMethod.GET, "/", "/index.html", "/favicon.ico", "/*.js", "/*.css", "/assets/**", "/media/**", "/home", "/game/**").permitAll()
+                // Client shell and static assets (the React client). The client authenticates its own API calls with a bearer token.
+                .requestMatchers(HttpMethod.GET, "/", "/index.html", "/favicon.ico", "/assets/**", "/media/**", "/game/**").permitAll()
                 .anyRequest().authenticated() // Everything else will require authentication
         )
         .sessionManagement((session) -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

@@ -66,13 +66,15 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const headers: Record<string, string> = {}
   const token = currentSession()?.token
   if (token) headers.Authorization = 'Bearer ' + token
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  // A form (a file upload) sets its own content type, boundary included.
+  const form = body instanceof FormData
+  if (body !== undefined && !form) headers['Content-Type'] = 'application/json'
   let response: Response
   try {
     response = await fetch(path, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : form ? body : JSON.stringify(body),
       cache: 'no-store',
     })
   } catch {
@@ -116,6 +118,40 @@ export async function register(details: RegisterUserRequest): Promise<Session> {
   return session
 }
 
+/** What a user may change about themselves. The login ID never changes. */
+export interface ProfileUpdate {
+  name: string
+  alias: string
+  email: string
+  phone: string
+}
+
+/** Saves the signed-in user's details and carries them into the session. */
+export async function updateProfile(update: ProfileUpdate): Promise<Session> {
+  const current = currentSession()
+  if (!current) throw new RequestError(401, 'Please sign in again.')
+  const user = await request<User>('POST', `/users/${encodeURIComponent(current.id)}/update`, update)
+  const session = { ...current, ...user, token: current.token }
+  setSession(session)
+  return session
+}
+
+export function changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {
+  return request('POST', `/users/${encodeURIComponent(userId)}/password`, { userChallenge: currentPassword, newPassword })
+}
+
+/** Uploads a profile picture; answers with the ID of the new picture file. */
+export async function setPicture(userId: string, picture: Blob): Promise<string> {
+  const form = new FormData()
+  form.append('file', picture, 'picture.jpg')
+  const { fileId } = await request<{ fileId: string }>('PUT', `/users/${encodeURIComponent(userId)}/picture`, form)
+  return fileId
+}
+
+export function removePicture(userId: string): Promise<void> {
+  return request('DELETE', `/users/${encodeURIComponent(userId)}/picture`)
+}
+
 const OPEN_STATUSES: GameStatus[] = ['SCHEDULED', 'SEATING', 'ACTIVE', 'BALANCING', 'PAUSED']
 
 export function searchGames(includeCompleted = false): Promise<CashGameDetails[]> {
@@ -132,6 +168,11 @@ export function createGame(configuration: CashGameConfiguration): Promise<CashGa
 
 export function deleteGame(gameId: string): Promise<void> {
   return request('DELETE', '/cash-games/' + encodeURIComponent(gameId))
+}
+
+/** User ID -> file ID of their profile picture, for every user who has one. */
+export function getPictureFileIds(): Promise<Record<string, string>> {
+  return request('GET', '/users/pictures')
 }
 
 /** The uploaded file behind a profile picture, as an object URL; null if it cannot be loaded. */

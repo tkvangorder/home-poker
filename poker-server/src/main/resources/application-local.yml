@@ -12,9 +12,6 @@ poker:
     admin-users:
       - admin
     passcode: 1234
-    # The Angular dev server (`npm start`).
-    allowed-origins:
-      - http://localhost:4200
 
 # API docs at http://localhost:8080/swagger-ui/index.html
 springdoc:

@@ -15,19 +15,15 @@ button{cursor:pointer;transition:.2s}
 button:hover,.selected{background:#303b56;transform:translateY(-1px)}
 .gold,.gold:hover{color:#271808;background:linear-gradient(#ffda91,#f5b75f)}
 .gold:hover{filter:brightness(1.12)}
-.outline,input,select,.tools button{background:#121a2dd9;border-color:#37415a}
+.outline,input,select,.tools button:not(.gold){background:#121a2dd9;border-color:#37415a}
 .outline{margin-left:12px}
-.hero,.thumb{position:relative;overflow:hidden;border-radius:22px;isolation:isolate}
-.art{position:absolute;right:0;top:0;height:100%;width:84%;z-index:-2}
-.hero:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#191934 18%,#191934e0 33%,transparent 68%);z-index:-1}
-.copy{padding:46px}
+.thumb{position:relative;overflow:hidden;isolation:isolate;object-fit:cover}
 small{font:bold 11px system-ui;letter-spacing:2px}
 h1{font-size:clamp(44px,6vw,72px);margin:13px 0 0;letter-spacing:-2px}
 p,label{color:#abb5cb;font-size:14px}
-.copy p{margin:6px 0 27px;color:#dedcec;font-size:16px}
-.tools{margin:32px 0 18px;flex-wrap:wrap}
+.tools{margin:8px 0 18px;flex-wrap:wrap}
 h2{font-size:32px;margin:20px 0}
-.tools h2{margin:0}
+.tools h1{margin:0;font-size:36px;letter-spacing:-1px}
 .live{letter-spacing:0;background:#13312e;color:#77eac1;border-radius:30px;padding:6px 11px;font-size:13px}
 .tools button.selected,.join{background:#193b39;color:#7aefd0;border-color:#286458}
 .join{width:116px;margin-left:4%}
@@ -36,11 +32,10 @@ button:disabled{background:#222a3b;color:#929db5;border-color:transparent;cursor
 article,.shade form{background:#151d30;border:1px solid #273048;padding:16px 22px;border-radius:16px;margin:11px 0}
 article:hover{border-color:#485472}
 .thumb{width:78px;height:60px;border-radius:11px}
-.thumb .art{width:140%;right:0}
 .title{flex:1}
 h3{margin:0 0 5px;font-size:18px;overflow-wrap:anywhere}
 .faces{gap:0;margin-right:12px}
-.avatar{display:inline-grid;place-items:center;border-radius:50%;width:40px;height:40px;font-size:23px;border:3px solid #151d30;margin-left:-9px}
+.avatar{object-fit:cover;display:inline-grid;place-items:center;border-radius:50%;width:40px;height:40px;font-size:23px;border:3px solid #151d30;margin-left:-9px}
 .shade{position:fixed;inset:0;display:grid;place-items:center;background:#080c19cd;overflow:auto}
 .shade form{width:min(420px,94%);padding:30px}
 .shade input,select{display:block;width:100%;margin:8px 0 18px}
@@ -49,9 +44,7 @@ h3{margin:0 0 5px;font-size:18px;overflow-wrap:anywhere}
 @media(max-width:740px){
  nav{gap:4px}nav b,.thumb{display:none}strong{font-size:18px}strong span{font-size:22px}
  button,input{padding:11px 10px;font-size:13px}
- .art{width:100%}.hero:after{background:linear-gradient(45deg,#15162f 12%,#15162f97 64%,transparent)}
- .copy{padding:32px 18px}.copy p{max-width:230px}
- .tools input[type=search]{width:100%}.tools{gap:8px}h2{font-size:25px}
+ .tools input[type=search]{width:100%}.tools{gap:8px}h2{font-size:25px}.tools h1{font-size:28px}
  article{display:grid;grid-template-columns:1fr auto auto;padding:14px;gap:10px}
  .title{grid-column:1/3}.join{grid-column:3;grid-row:1/3;width:84px;margin:0}
  .faces{padding-left:9px;margin:0}.avatar{width:30px;height:30px;font-size:17px;border-width:2px}
@@ -61,3 +54,24 @@ h3{margin:0 0 5px;font-size:18px;overflow-wrap:anywhere}
 @media(max-width:420px){
  .faces .avatar:nth-child(n+6){display:none}
 }
+
+/* The title page: what a visitor sees until they sign in. */
+.titlePage{min-height:100vh;min-height:100dvh;width:min(1040px,92%);padding:32px 0;display:flex;align-items:center;justify-content:center;gap:clamp(28px,5vw,64px);animation:pageIn .5s ease-out both}
+.lobby:has(.titlePage){background:radial-gradient(ellipse 70% 60% at 50% 42%,#3a2413 0%,#1a1420 55%,#0b101e 100%)}
+.titleArt{width:min(440px,46%);aspect-ratio:1;object-fit:cover;border-radius:22px;border:1px solid #f5b75f66;box-shadow:0 0 0 8px #0b101e,0 0 0 9px #f5b75f33,0 30px 70px #000c}
+.titleCopy{flex:1;min-width:0}
+.titleCopy h1{font-size:clamp(40px,5.6vw,68px);line-height:1.02;margin:14px 0 0;text-wrap:balance}
+.titleCopy p{margin:14px 0 30px;color:#e6dccb;font:italic 20px Georgia,serif}
+.titleActions{display:flex;gap:12px;flex-wrap:wrap}
+.titleActions button{font-size:16px;padding:14px 30px;min-width:130px}
+.titleActions .outline{margin:0}
+.titleCopy [role=alert]{font:14px system-ui;margin:18px 0 0}
+/* The game browser arrives as the title page leaves. */
+.browser{animation:pageIn .45s ease-out both}
+@keyframes pageIn{from{opacity:0;transform:translateY(14px)}}
+@media(max-width:740px){
+ .titlePage{flex-direction:column;text-align:center;gap:26px}
+ .titleArt{width:min(340px,82%)}
+ .titleActions{justify-content:center}
+}
+@media(prefers-reduced-motion:reduce){.titlePage,.browser{animation:none}}

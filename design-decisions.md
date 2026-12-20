@@ -2,7 +2,7 @@
 
 The lasting design decisions behind features built so far: the *what* and the *why*. The game and table state machines are covered separately in [`cash-game-state-management.md`](cash-game-state-management.md). The wire format for every command and event is in [`command-event-spec.md`](poker-server/src/main/resources/static/command-event-spec.md).
 
-This document was distilled from the original per-feature specs and plans (removed from `docs/superpowers/`; see git history) and checked against the code as of 2026-09. Where the code differs from the original spec, the code wins and this document describes the code.
+This document was distilled from the original per-feature specs and plans (removed from `docs/superpowers/`; see git history) and checked against the code as of 2026-09. Where the code differs from the original spec, the code wins and this document describes the code. The client sections were rewritten in 2026-12, when the React client replaced the original Angular and Phaser one.
 
 ---
 
@@ -19,10 +19,11 @@ This document was distilled from the original per-feature specs and plans (remov
 - **Snapshots carry resume points:** `GameSnapshot.gameStreamSeq` + `tableStreamSeqs`, and `TableSnapshot.streamSeq`.
 - **Recovery is snapshot-only.** Counters live in memory and reset on server restart. There is no replay by sequence range. The client-side gap rule is documented in `command-event-spec.md` ("Sequence Numbers & Gap Detection").
 
-**Open follow-up (client):** the Angular client does not yet track sequence numbers or detect gaps. The intended design:
-- Drop events until a snapshot baseline arrives. The snapshot is the source of truth at its resume point, so there is nothing to buffer.
-- A table-stream gap wipes and re-fetches only that table.
-- Presence starts as unknown, because snapshots don't carry it.
+**Client:** the reducer (`poker-client-react/src/game/reducer.ts`) checks every sequenced event against the last number it accepted for that stream.
+- A repeat is dropped.
+- A gap on a table stream asks for that table's snapshot (`get-table-state`) and ignores that table's events until it arrives; other tables carry on.
+- A gap on the game stream asks for a game snapshot (`get-game-state`) in the same way.
+- After every reconnect the client asks for a fresh game snapshot, since events sent while the socket was down are not repeated.
 
 ### Critical events: blinds and presence
 
@@ -124,10 +125,10 @@ A forensic, god-view recording of every event, for admins to review hands.
 - **Game-wide, not per table.** One conversation for the whole game: a home game is usually one table, players who are watching or waiting for a seat can take part, and a player moved by table balancing keeps the conversation. There are no player-to-player messages.
 - **Who may send:** anyone who has joined the game, in any game status. An observer without a `Player` record (an admin who has not joined) cannot.
 - **Limits:** the server trims the text and rejects it when empty or over 500 characters (`SendChatMessage.MAX_MESSAGE_LENGTH`). There is no rate limit and no content filter.
-- **Untrusted text:** the message is relayed as typed. Clients must render it as plain text; the Angular client uses interpolation only.
+- **Untrusted text:** the message is relayed as typed. Clients must render it as plain text; the React client only ever puts it in a text node.
 - **No history:** chat is not part of `GameSnapshot`, so a player who joins or reconnects sees only what is said from then on. The event store records chat like every other event.
-- **Client:** the messages panel has an input, and so does the status row of the action panel, so a player can chat without leaving the table. That row is split in half: the turn and its clock on the left, the chat box with the add-on and settings icons on the right (on a phone the two halves stack). The action-panel box works on any turn. Chat rows share the log with game messages; while the panel is hidden behind a tab, the Messages tab shows a count of unread chat from other players.
-- **Hints on the table:** chat from another player also appears along the top of the table as `Fred says "…"` and fades away over 5 seconds (`game-lobby/chat-hints/`). It is an HTML overlay on the table view, not a Phaser object, and never takes clicks. At most three show at once, and a long message is cut to two lines. The player's own message is hinted too, as `You said "…"`: typed from the action panel, it is the only sign at the table that it was sent. Only messages that arrive while the table is on screen are hinted.
+- **Client:** the chat and the hand log share one panel (`ChatView`): a column beside the table on a wide window, otherwise a panel that slides out over it. The message box is separate and always on the table's bottom bar, so a player can chat without opening the panel. While the panel is hidden, its button shows a count of unread chat from other players.
+- **Hints on the table:** while the chat is not on screen, each message that arrives also appears just above the bottom bar for 6 seconds (`ChatHints`, `game/chatHints.ts`). At most three show at once; a busy chat pushes the oldest out early. The player's own message is hinted too, as "You": it is the only sign at the table that it was sent. Only messages that arrive while the table is open are hinted.
 
 ### Emotes and throwables
 
@@ -137,15 +138,11 @@ A forensic, god-view recording of every event, for admins to review hands.
 - **The lists are enums** (`Emote`, `ThrowableItem`), so the server rejects a name it does not know. They are expected to grow: adding one is an enum constant on the server and one registry entry on the client, and a client ignores a name it has no entry for.
 - **Cooldowns are the server's.** The same item cannot be thrown again by the same player for 10 s (`ThrowItem.COOLDOWN_SECONDS`), whoever it is aimed at; other items stay available. Emotes are limited to one every 2 s per player (`SendEmote.COOLDOWN_SECONDS`). `ItemThrown` carries `cooldownSeconds` so the client can count down without knowing the number.
   - They live in memory in the `TableManager` (`Cooldowns`), are not persisted, and reset on a restart or when a player changes tables.
-- **Client registry:** `phaser-table/utils/antics.ts` holds one entry per emote and throwable: label, the word that pops over the seat, an icon (one SVG path, stroked into a texture at scene start), and how it moves (`motion` for emotes; `flight` and `impact` for throwables).
-- **The menu is a fan** of round buttons that opens from a seat's nameplate towards the middle of the table, so it stays on the canvas whichever seat it is on (`game-objects/antics-menu.ts`).
-  - Tapping your own nameplate shows emotes on the inner ring and throwables on the outer ring; a throwable picked there is then aimed by tapping a player.
-  - Tapping another player's nameplate shows throwables only, thrown at that player.
-  - A ring's radius is computed from how many buttons it holds (`ringRadius`), so longer lists push the ring outward instead of overlapping.
-  - A throwable on cooldown is dimmed and counts down in place of its name.
-- **Animation:** `game-objects/antics-layer.ts`. An emote covers the player's avatar for about two seconds; a thrown item flies avatar to avatar and bursts, drips or lands, and the target's seat rocks. With reduced motion the emote and the item appear without moving.
-- **A player can turn them off** ("Emotes and throwables" in the table settings, `showAntics`). Hidden means nothing is drawn and the menu does not open; the events still arrive and are dropped.
-- **Not built:** sounds, a "favourites" choice for when the lists outgrow one ring each, and a log line in the messages panel.
+- **Client registry:** `catalog` in `table/Reactions.tsx` holds one entry per emote and throwable: label, icon, a few synthesised notes, and for a throwable how it spins and what it bursts into.
+- **The menu** opens from a button beside the player's own seat: a dial with two tabs, Emotes and Throwables. A throwable picked there is then aimed by clicking another player; Escape or the "Pick a player" button cancels. Throwables are disabled while nobody else is seated.
+- **Animation:** an emote covers the player's portrait for a moment; a thrown item flies portrait to portrait in an arc and bursts. With reduced motion the item appears at its target without flying.
+- **A player can turn them off** ("Sound & effects"). Hidden means nothing is drawn and the menu is not offered; the events still arrive and are dropped.
+- **Not built:** a countdown on a throwable that is on cooldown (the server still refuses the throw), and a log line in the chat panel.
 
 ### Who may see and change what
 
@@ -202,151 +199,110 @@ A deploy restarts the server, and that should cost the players a short wait, not
 
 ---
 
-## Client (`poker-client-angular`)
+## Client (`poker-client-react`)
+
+How the client is put together, file by file, is in [`poker-client-react/README.md`](poker-client-react/README.md). This section records the decisions.
 
 ### Monorepo and combined build
 
-- **The Angular client is a Gradle module**, `poker-client-angular`, built with `gradle-node-plugin` using a downloaded Node 24 and `npm ci`.
-  - `npmBuild` hangs off `assemble`; `npmTest` hangs off `check`.
-  - The module name leaves room for another client later.
-- **The React client is a second Gradle module**, `poker-client-react` (Vite), wired the same way: `npmBuild` on `assemble`, `npmTest` (Vitest) on `check`.
-- **The server packages one client, chosen at build time**: React by default, Angular with `-Pclient=angular`.
-  - Both clients own the site root and the same routes (`/`, `/game/{id}`), so they cannot be served side by side without moving one under a path prefix.
-  - `copyClientAssets` is a `Sync`, so switching clients leaves none of the other's files behind.
-  - The React client keeps its static files under `/media/` and its bundles under `/assets/`, prefixes the Angular build already made public. It needed no new security rule.
+- **The client is a Gradle module**, `poker-client-react` (Vite), built with `gradle-node-plugin` using a downloaded Node 24 and `npm ci`.
+  - `npmBuild` hangs off `assemble`; `npmTest` (Vitest) hangs off `check`.
+- **The server packages the client** and serves it from the site root. `copyClientAssets` is a `Sync`, so files a newer build no longer produces do not linger.
 - **Only `bootJar` and `bootRun` depend on `copyClientAssets`.** `:poker-server:test` never builds the client or downloads Node.
 - **SPA routes are an explicit list** in `SpaForwardingController`, not a catch-all. A catch-all would turn unknown API paths into a 200 with the app shell.
-  - A new client route must be added in both places; `app.routes.ts` has a comment pointing to the controller.
+  - The client's routes are `/` and `/game/{id}` (`src/main.tsx`). A new one must be added in both places.
   - Unmapped static paths return 404 (`RestExceptionHandler`), without echoing the path.
 - **The shell and static assets are public; the API is bearer-token only**, so serving the app unauthenticated is safe.
+  - Static files live under `/media/` and bundles under `/assets/`; those two prefixes are the only public ones besides the shell.
 - **The client uses same-origin relative URLs.** The WebSocket URL is derived from `window.location`.
-  - In development, `ng serve` proxies the API, the WebSocket and `/command-event-spec.md` to `:8080`.
-  - CORS is kept for that dev loop.
+  - In development, Vite proxies the API and the WebSocket to `:8080` and rewrites the socket's `Origin`, so the server needs no allowed-origin entry for the dev server.
+- **There was a second client.** The original Angular client, with a Phaser table, was deleted in 2026-12 once the React client covered the game. The server could package either one (`-Pclient=`); that switch went with it.
+
+### State and rendering
+
+- **State is one pure reducer**, `reduce(state, event) → { state, commands }` (`game/reducer.ts`). It never touches the socket: it returns the commands it wants sent, which keeps it testable without a connection.
+- **The DOM is the source of truth for layout and accessibility.** Seats, cards, chips and controls are ordinary elements. The 3D scene (`TableScene.tsx`, React Three Fiber) reads the DOM cards' positions and draws over them; if WebGL is not available, or the scene fails, the CSS cards are shown instead.
+  - Anything that changes the layout under the 3D cards must not move the board without the scene knowing. That is why the winner announcement grows with a transform, not a larger font.
+- **Seats are rotated so the player sits at the bottom.** Tables of 4, 6 and 9 seats use fixed places around the rail.
+- **Card privacy in the view:** the local user's cards are always face up to them; everyone else's follow `showCard`. Folded hands leave the table, except the local user's own (dimmed) and any whose owner showed a card.
 
 ### Buying in on joining
 
-- **Joining a game does not seat you; buying in does.** The server only assigns a seat to a player with chips, and `start-game` needs two seated players. The lobby used to leave that to an inline field on the leaderboard, which nobody found.
-- **Joining now opens a buy-in dialog** (`game-lobby/buy-in-dialog/`) whenever the local player has no chips and no seat. The choice is explicit: buy in (the amount starts at the game's maximum) or "Just watch".
-  - Choosing to watch closes it and leaves a "Buy in" button in the lobby header. Getting chips re-arms it.
-  - It is rendered inline by the lobby rather than through `ModalService`, because it needs live inputs (the maximum, the game status) and closes itself when the server confirms the chips.
-- **When it shows is one pure, tested rule**, `buyInPrompt()`:
-  - Only in `SEATING`, `ACTIVE` or `PAUSED`, the states in which the server accepts a buy-in. A player who joins a `SCHEDULED` game is asked as soon as seating opens.
+- **Joining a game does not seat you; buying in does.** The server only assigns a seat to a player with chips, and `start-game` needs two seated players.
+- **Joining opens a buy-in dialog** (`BuyInDialog`) whenever the local player has no chips and no seat. The choice is explicit: buy in or "Just watch".
+  - Choosing to watch closes it and leaves a "Buy in" button under the table; an empty seat also offers "Take a seat". Getting chips re-arms the dialog.
+- **When it shows is one pure, tested rule**, `buyInPrompt()` (`game/buyIn.ts`):
+  - Only in `SEATING`, `ACTIVE`, `BALANCING` or `PAUSED`. A player who joins a `SCHEDULED` game is asked as soon as seating opens.
   - A seated player with no chips is also asked (worded as a rebuy), but only once the hand is over (including `PREDEAL`, the wait for rebuys) or they are waiting. Mid-hand, zero chips means all in.
-- **Showdown winnings are credited to the stack on `showdown-result`** in `game-state.service.ts`, instead of waiting for the next `hand-started`. Without that, a player who won while all in would look busted between hands and be offered a rebuy. `hand-started` remains authoritative.
+- **Showdown winnings are credited to the stack on `showdown-result`** in the reducer, instead of waiting for the next `hand-started`. Without that, a player who won while all in would look busted between hands and be offered a rebuy. `hand-started` remains authoritative.
 - **A bust holds the whole table, for at most 30 seconds.**
   - The server keeps the table in `PREDEAL` until every busted player has bought in or `Table.rebuyDeadline` passes, and says so with `waiting-for-rebuys`. It deals the moment the last one rebuys.
-  - Everyone sees who the table is waiting for and a countdown, in a plate in the middle of the felt (`table-view`). The busted player sees the same countdown in the rebuy dialog. The reason for the delay should never be a mystery to the players who still have chips.
-  - A player who lets the time run out is removed from their seat (`player-unseated`) but stays in the game. To the client they are now the same as someone who joined and has not bought in: the dialog rewords itself to "Take a seat", and the "Buy in" button stays in the header. Before this, a busted player kept the seat indefinitely and the table paused again after every hand.
+  - Everyone sees that the table is waiting for rebuys and for whom, in the middle of the felt. The busted player sees the deadline in the rebuy dialog. The reason for the delay should never be a mystery to the players who still have chips.
+  - A player who lets the time run out is removed from their seat (`player-unseated`) but stays in the game. To the client they are now the same as someone who joined and has not bought in.
   - "Just watch" gives the seat up at once (`give-up-seat`), so nobody waits out the clock for someone who has decided. It is a separate command from `leave-game` because leaving marks the player `OUT` and announces that they left; a watcher is still in the game and can buy back in.
-  - The dialog can be dismissed before the wait starts (it opens during the hand review, when the seat is still part of the hand and the server would refuse). The lobby therefore sends `give-up-seat` when both things are true, in whichever order they happen: the player chose to watch, and their table is waiting on them (`shouldGiveUpSeat`).
+  - The dialog can be dismissed before the wait starts (it opens during the hand review, when the seat is still part of the hand and the server would refuse). The client therefore sends `give-up-seat` when both things are true, in whichever order they happen: the player chose to watch, and their table is waiting on them (`shouldGiveUpSeat`).
   - The deadline lives on the table, not only in the event, so a refresh mid-wait (table snapshot) still shows it. Pausing the game during the wait unseats nobody; the window restarts on resume.
-- **The admin's Start Game button is replaced by a sentence** saying how many more players have to buy in, until two are seated. The leaderboard marks players without a seat as "Watching".
-
-### Phaser table renderer
-
-- **Phaser replaced the original CSS table renderer**, which has since been deleted.
-  - `phaser-table-playground.html` was the no-build page the first version's visuals were tuned in. It predates the card-room refresh below and no longer matches the game objects.
-- **Angular/Phaser boundary:**
-  - `PhaserTableComponent` runs Phaser outside NgZone, to avoid needless change detection.
-  - It pushes its inputs into a per-component `PhaserBridgeService`, a plain class holding BehaviorSubjects rather than an Angular injectable, which the scene reads.
-- **Rendering:** the table redraws only when state changes; `renderState()` stays idempotent. Motion is layered on top by comparing what is on screen with the new state (see "Table motion").
-- **Timer denominator:** the server sends only `actionDeadline`. The client treats the time remaining when it first sees a deadline as 100%.
-  - *Open follow-up:* expose `timeToActSeconds` from the server.
-- **Layout:**
-  - Nine seats evenly spaced, 40° apart, starting at bottom centre (`utils/seat-layout.ts`).
-  - All sizes are ratios of one unit, `min(canvas width, canvas height × 1.8)`, with pixel minimums, so a short canvas shrinks the table instead of cropping it.
-  - A seat is two hole cards fanned behind a fixed-width nameplate (avatar disc, name, stack).
-- **Look ("card room"):**
-  - Shared colours, the two font roles and `prefersReducedMotion()` live in `phaser-table/table-theme.ts`; layout constants stay in each game-object file. The action panel's CSS repeats the same palette.
-  - The display face is Alfa Slab One, self-hosted through `@fontsource` (no network at runtime) and registered in `angular.json`. `BootScene` waits for it (up to 1.5 s) because canvas text is drawn once with whatever font is loaded.
-  - Chips, glows, sparks and rays are textures generated at scene start (`phaser-table/textures.ts`). There are no image assets.
-  - The scene paints its own opaque room behind the table. This is required, not cosmetic: additive blending over a transparent canvas darkens instead of lightening.
-- **Card privacy in the view:** the local user's cards are always face up; everyone else's follow `showCard`. Folded hands are removed from the table, except the local user's own, which stay faded.
-- **Testing:** only the pure helpers in `phaser-table/utils/` are unit-tested (Jest). Rendering is verified by hand.
-- **Non-goals:** mobile tuning, HiDPI canvas scaling.
+- **The admin's "Start the game" button is replaced by a sentence** saying two players must buy in, until two are seated.
 
 ### Profile pictures
 
-- **What:** a player can upload a picture; their seat shows it in the avatar disc instead of their initial. No picture means the initial, as before.
+- **What:** a player can have a picture; their seat shows it instead of a stock portrait. No picture means a stock portrait chosen from the user ID.
 - **Storage:** a picture is an ordinary uploaded file kept by the existing `FileService`, under an ID generated when it is saved. File IDs are never derived from a user ID: a predictable ID is a convention someone could aim at.
 - **Mapping:** a small collection, `UserPictureRef` (user ID -> file ID), is the only link from a user to their picture file. It is not a field on `User`, because `User` is copied into game state and events. Setting a picture saves a new file, points the mapping at it, then deletes the file it replaced.
 - **Who may write:** the file records the user who saved it (`userUploadedBy`), and `FileService.deleteFile` only lets that user or an admin delete it. Only the user themselves can set their picture, so the recorded owner of a picture file is always that user; the user or an admin can remove it. Reading is open to any signed-in user.
 - **API:** `GET /users/pictures` returns the whole user ID -> file ID map in one request; a user missing from it has no picture. The image is read through the ordinary `GET /files/{fileId}`. `PUT /users/{userId}/picture` (returns the new file ID) and `DELETE /users/{userId}/picture` change it (`UserPictureController`). Accepted: JPEG, PNG, WebP, GIF up to 512KB.
-- **Client upload:** the "Profile picture" item in the profile menu. The browser centre-crops and scales the chosen file to a 256px JPEG before uploading (`user/square-picture.ts`), so the server only ever stores small, uniform images.
-- **Client display:** `UserPictureService` loads the map, downloads only the files of users who have a picture (with the bearer token, since `/files` needs authentication), and hands out object URLs. A file is downloaded once per session; a changed picture is a new file ID, so there is nothing to invalidate. The navigation bar uses it for the signed-in user (falling back to the bundled stock avatar).
-- **At the table:** `PhaserTableComponent` follows the picture of each player at the table and passes URLs over the bridge. The scene draws each one onto a canvas as a circle and registers that as a texture (`utils/avatar-texture.ts`). The circle is baked in because Phaser masks do not apply inside containers. On the clock the picture is dimmed and the countdown is drawn over it.
-- **In a game:** the map, limited to that game's players, is available over the game WebSocket: the `get-profile-pictures` command is answered with a `profile-pictures` user event (see `command-event-spec.md`). The client sends it each time a game snapshot arrives and each time a new player joins, so joining, reconnecting or a new arrival picks up pictures without a REST call. The answer covers only that game's players, so the client merges it into what it already knows rather than replacing it; outside a game (the navigation bar) it uses the REST endpoint. The game manager gets the lookup through `setProfilePictureLookup`, set by `CashGameService`, so the in-memory test fixtures need no database.
+- **In a game:** the map, limited to that game's players, is available over the game WebSocket: the `get-profile-pictures` command is answered with a `profile-pictures` user event (see `command-event-spec.md`). The client sends it each time a game snapshot arrives and each time a new player joins, so joining, reconnecting or a new arrival picks up pictures without a REST call. The game manager gets the lookup through `setProfilePictureLookup`, set by `CashGameService`, so the in-memory test fixtures need no database.
+- **Client display:** `usePictures` downloads only the files of players who have a picture (with the bearer token, since `/files` needs authentication) and hands out object URLs. A file is downloaded once per session; a changed picture is a new file ID, so there is nothing to invalidate.
 - **Freshness:** nothing is pushed when a picture changes. A picture changed mid-game shows for other players the next time they join or reconnect to the game.
+- **Client upload:** the profile dialog (`src/profile/`), opened from the player's name in the game browser and from the table's toolbar. The browser centre-crops and scales the chosen file to a 256px JPEG before uploading (`squarePicture.ts`), so the server only ever stores small, uniform images.
+  - After a change at the table the client asks for the game's pictures again, so the player's own seat shows it at once. Other players still see it when they next join or reconnect.
+- **The same dialog edits the player's details and password** (`POST /users/{userId}/update` and `/password`). Saved details are carried into the stored session. A name changed mid-game does not reach a game already joined: the game keeps the copy of the user it was given.
 
 ### Whose turn it is
 
 The seat on the clock has to be findable at a glance from anywhere on the screen, so several cues stack:
 
-- **A pool of lamp light glides from seat to seat** as the action moves (`moveSpotlight`).
-- **The seat grows and its glow pulses.** Its avatar disc becomes the countdown: seconds left as a number, with a ring that drains around it, plus a bar under the nameplate.
-- **The clock changes colour as it runs down:** brass, then amber in the second half, then red and throbbing in the last five seconds or last fifth (`utils/timer-style.ts`).
-- **When it is the local user's turn** a bobbing "Your turn" tag points at their seat, and the action panel below the table lights up, breathes, and shows the same countdown as a bar.
-  - The tag sits beside the nameplate for seats above and below the table and above the cards for seats at the ends, which is wherever that seat's bet is not.
-  - The panel's bar is a CSS animation whose duration is the time left when the deadline arrived; it is keyed by deadline so each new clock restarts it.
+- **The seat gets a bright ring and a pulsing glow** around its portrait and name plate.
+- **A ring drains around the portrait** as the clock runs down (`Clock`).
+  - *Timer denominator:* the server sends only `actionDeadline`. The client treats the time remaining when it first sees a deadline as 100%. *Open follow-up:* expose `timeToActSeconds` from the server.
+- **When it is the local user's turn** a soft two-note chime plays, the line in the middle of the table reads "Your turn", and the action bar replaces the waiting note under the table.
 
 ### Action feedback
 
-- **`actionSeq`** (`game-state.service.ts`) increments on `player-acted` and `player-timed-out` and resets on `hand-started`. `lastAction` alone can't tell two identical consecutive actions apart, so the view could not re-trigger its feedback.
-- **The action pops up on a placard over the player's cards** (`action-callout.ts`) in a per-action colour and fades after about 1.5 s. The nameplate itself never changes, so it keeps a fixed width.
-  - The text and colour come from the pure, tested `computeBadgeState()`.
-  - All-ins read "ALL IN", are larger, shake the camera briefly and throw sparks.
-  - The scene forgets which actions it has announced when the hand number changes, because `actionSeq` restarts at each hand.
+- **The last action shows as a badge on the player's name plate** ("Call $2", "Raise $6", "All in"), in a per-action colour.
 - **Folded seats** fade and lose their cards.
-- **Message log:**
-  - Action lines ("Alice raises to $X (all in)").
-  - A client-only `kind: 'action' | 'showdown'` tag on `ClientGameMessage`; the wire format is unchanged.
-  - Showdown lines get a "WINNER:" prefix; action lines are muted.
+- **Hand log:** action lines ("Alice raises to $X (all in)") and win lines sit in the same panel as chat, under their own tab.
 
 ### Table motion
 
-- **Motion is derived, not commanded.** There are no animation events. The scene compares the new state with what is drawn and animates the difference; if a diff is missed the table is still correct, just static.
-- **Only changes within a hand animate.** On the first draw, or when the hand number changes, everything is redrawn in place.
-- **Hole cards** fly out from the middle of the table to each seat that has just received cards, one seat after another. The local user's then turn face up.
-- **Board cards** are dealt face down one after another and turned over.
-- **A card that goes from face down to face up flips**, which is what reveals hands at showdown: each `cards-shown` event turns that seat's cards over.
-- **Bets** are chip stacks (`utils/chip-stack.ts` picks colours by big blinds; decorative only). New chips slide in from the seat. When a round ends they fly to the pot, which counts up and bumps.
-- **`prefers-reduced-motion`** turns off the shake, sparks, confetti, slides and pulses. State changes still show; they just happen in place.
+- **Motion is derived, not commanded.** There are no animation events. `Choreographer` (`table/choreography.ts`) compares the cards on screen with the ones on screen last time and works out which just arrived or just turned over; if a difference is missed the table is still correct, just static. This keeps it independent of which events, or snapshot, put the cards there.
+- **Hole cards** are dealt from the deck one at a time around the table, twice, starting after the dealer.
+- **Board cards** slide out one after another.
+- **A card that goes from face down to face up flips**, which is what reveals hands at showdown; both cards of a hand turn together.
+- **The first look at a table deals what is there**, so a seat taken mid-hand still sees the cards go out.
+- **`prefers-reduced-motion`** turns off flights, sparks, confetti and pulses. State changes still show; they just happen in place.
 
 ### Sound
 
-- **Every sound is synthesised in the browser** with the Web Audio API (`sound/synth.ts`): oscillators and bursts of filtered noise. There are no audio files to license, ship or load, and Phaser's own audio stays off.
-- **Sound follows the event stream, not the renderer.** `TableSoundDirector` subscribes to `GameStateService.getEvents()`, which re-emits each server event after the state reflects it. Sound therefore keeps working when the table is not on screen, and never depends on a visual diff.
-  - Only the table the local player is seated at is heard.
-- **What plays:**
-  - Actions: two knocks for a check, cards sliding for a fold, and a run of chips for a call, bet or raise that gets longer with the size of the action. An all-in is a thud and a long spill of chips. Blinds are two chips.
-  - Cards: one flick per board card, and for the local player's own two hole cards only.
-  - A pot being won: a chime and chips; a longer arpeggio when the local player wins.
-- **The action clock** (`countdownCues()`, pure and tested):
-  - A chime when the action reaches the local player, a single reminder 5 s into their turn and a double one at 15 s. These play only on your own turn: they are a nudge to act, and would be noise on every other player's.
-  - One tick per second for the last five seconds of anyone's clock, the final one higher and doubled. Someone else's clock ticks at reduced volume.
-  - The schedule is set from `action-on-player` and cancelled by anything that ends the turn. A client that connects mid-turn hears no countdown for that turn.
-- **Mute** is a toggle in the lobby header, remembered in `localStorage['pokerSound.muted']`.
-- **Browsers block sound until the user interacts with the page.** A cue requested before then is dropped, not queued.
-- **The current sounds are placeholders.** They are good enough to play with, and are expected to be replaced by better ones (re-tuned synthesis or recorded samples). `SoundCue` and `renderCue()` are the seam: the director and the countdown rules don't care how a cue is produced.
-- **Non-goals:** a volume slider, per-sound settings.
+- **Effects are synthesised in the browser** with the Web Audio API (`table/roomAudio.ts`): short samples of filtered noise and tones rendered once, then scheduled on the audio clock. Only the room ambience is a recorded file, one per room theme.
+- **Sound follows the event stream, not the renderer**: chips for a call, bet or raise (longer for a bigger bet), blinds, the pot being pushed, a rising flourish when the local player wins, and the turn chime. Card sounds are the exception: they follow the choreography, one per card dealt or turned.
+  - Sounds are panned towards the seat they come from. Only the table on screen is heard.
+- **The player mixes it** ("Sound & effects"): a level each for room, chips, cards and reactions, and mute, remembered in `localStorage['pokerReact.sound']`.
+- **Browsers block sound until the user interacts with the page.** The first tap on the table starts it.
+- **Not built:** countdown ticks for the last seconds of a clock, which the Angular client had.
 
 ### Showdown / pot-winner presentation
 
-- **Winners are announced on a placard** (`winner-banner.ts`) on the lower half of the felt, where the pot was, so the board above it stays readable. It pops in over turning rays and the amount counts up.
-- **The pot is paid out:** the pot display hides, chips fly to the winning seat, and "+$X" rises off it with a burst of sparks. The winning seat grows and glows; every other seat dims.
-- **Confetti falls only when the person at this screen wins**, and the headline reads "You win".
-- **One pot at a time:**
-  - `buildShowdownStages()` orders side pots smallest first and the main pot last. A split pot becomes one stage per winner.
-  - Pot labels appear only when there are several pots.
-  - Each stage shows for 4 s (`SHOWDOWN_STAGE_MS`).
-- **The sequence starts when a new `potResults` object appears** (compared by identity, so unrelated updates don't restart it).
-- **It aborts the instant `hand-started` clears it.** A showdown never delays the next hand.
-- **The server's `winningCards` drive the highlight:** matched by value and suit (`card-match.ts`), with non-winning cards dimmed.
-- **A fold-win shows the placard, the payout and the seat glow, with no hand line and no card highlight.**
-- **Other hands that are face up stay readable** while a winner is presented: their seat is dimmed only slightly and their cards are not.
-- **Showing cards by choice:** from `SHOWDOWN` to the end of the review period, while any of the local player's cards is still face down to the table (`canShowCards()`), tapping one of their own cards shows that card. Ignoring them mucks.
-  - There is no on-table prompt. A "Show cards?" tag used to sit over the hand and was removed: players are expected to know to tap their cards. The pointer cursor over a card is the only cue.
-  - A player's own cards are always face up to them, so a card they have shown rises and gets a brass outline.
-  - Taps are hit-tested by the scene against the local seat (`SeatDisplay.showTargetAt`) and leave Phaser through `PhaserBridgeService.showCards$`, the bridge's only outbound stream.
+- **The winner is announced in the middle of the table**: "You win $X" or "Alice wins $X", larger and in gold, with the winning hand's name under it. Several winners read "Split pot".
+- **The pot is paid out** (`table/Celebration.tsx`): the pot display hides, chips cross the table to each winning seat in proportion to its share, the seat bumps and throws sparks as they land, and "+$X" rises off it. The winning seat gets a gold plate, a crown and a pulsing ring; every other seat's portrait and name plate dim, while their cards stay readable.
+- **Confetti and a flourish only when the person at this screen wins.**
+- **All winners at once.** The Angular client presented one pot at a time; this one sums what each winner collects across pots (`game/payouts.ts`) and pays them together.
+- **It plays from the live `showdown-result` event, not from state**, so joining or reconnecting after a hand ended does not replay it. It removes itself after about five seconds and never delays the next hand.
+- **It only decorates.** The amounts, the highlight and the announcement are drawn by the table itself, so nothing is lost with reduced motion or when a seat cannot be found.
+- **The server's `winningCards` drive the highlight:** matched by value and suit, with non-winning cards dimmed.
+- **A fold-win shows the announcement, the payout and the seat highlight, with "Everyone else folded" and no card highlight.**
+- **Showing cards by choice:** from `SHOWDOWN` to the end of the review period, while any of the local player's cards is still face down to the table, clicking one of their own cards shows that card. Ignoring them mucks.
+  - A callout under the table says so for as long as there is a card to show. An earlier "Show my cards" button showed both at once and was removed in favour of choosing each card.
+  - A player's own cards are always face up to them, so a card the table can see carries a "Shown" tag.
   - A folded player's cards come back onto the table for everyone once they show one.
 - **Non-goals:** modal celebrations.
