@@ -32,7 +32,7 @@ public record PokerProperties(
    *                           {@code openssl rand -base64 32}. Without one the server makes a key that does not
    *                           survive a restart.
    * @param allowedOrigins     Other origins whose pages may open a game WebSocket, such as
-   *                           {@code http://localhost:4200}. Pages served by this server always may, so a normal
+   *                           {@code https://other.example}. Pages served by this server always may, so a normal
    *                           deployment leaves this empty.
    */
   public record Security(

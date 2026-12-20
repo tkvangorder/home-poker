@@ -1,6 +1,6 @@
 # poker-client-react
 
-A React + React Three Fiber browser client for the home-poker server. Its look comes from the
+The browser client for the home-poker server, built with React and React Three Fiber. Its look comes from the
 `react-poker` prototype: the themed rooms, the 3D felt and cards, reactions and the Studio. The
 game itself is the real server's: seating, buy-ins, blinds, betting, side pots and showdowns.
 
@@ -17,8 +17,6 @@ Packaged into the server (what a deployment runs):
 ./gradlew :poker-server:bootJar      # the same client inside the deployable jar
 ```
 
-Add `-Pclient=angular` to either command to package the Angular client instead.
-
 In development mode, separate from the server:
 
 ```bash
@@ -33,8 +31,8 @@ npm start            # http://localhost:5173
 
 Vite proxies `/auth`, `/users`, `/cash-games`, `/files` and the `/ws` WebSocket to
 `http://localhost:8080`; set `POKER_SERVER` to point it elsewhere. The proxy rewrites the
-WebSocket `Origin` to the server's own, because the server accepts only same-origin and the
-Angular dev server's origin. That is why the client needs no server change.
+WebSocket `Origin` to the server's own, because the server accepts game sockets only from its
+own pages. That is why the dev server needs no entry in the server's allowed origins.
 
 With the `local` profile, `admin` is an admin user and the registration passcode is `1234`.
 Register a few players, create a game from the lobby, buy in as each player, then start the game
@@ -53,15 +51,17 @@ npm run build        # type-check and bundle into dist/ (Gradle: :poker-client-r
 | `src/game/reducer.ts` | Pure `reduce(state, event) → { state, commands }`. Checks the game and per-table sequence numbers, drops repeats, and on a gap asks for a fresh snapshot instead of guessing |
 | `src/game/useGame.ts` | Owns one socket per game, feeds the reducer, sends the commands it asks for |
 | `src/game/betting.ts` | What the action bar may offer: call amount, min and max raise-to, pot-sized raises |
-| `src/game/buyIn.ts` | When to offer a seat, a rebuy or nothing; ported from the Angular client |
+| `src/game/buyIn.ts` | When to offer a seat, a rebuy or nothing |
 | `src/table/Table.tsx` | The table view: seats rotated so you sit at the bottom, controls, HUD, notices |
 | `src/table/TableScene.tsx`, `choreography.ts` | The 3D layer. It reads the DOM cards' positions and animates deals, board cards and reveals |
+| `src/table/Celebration.tsx`, `src/game/payouts.ts` | A pot going to its winners: chips cross the table, the seat sparks, the amount rises off it, and confetti falls when you win |
 | `src/table/ActionBar.tsx` | Fold, check/call, bet/raise with presets, an amount box with up/down arrows, and keys F, C/K, R/B |
 | `src/table/ChatHints.tsx`, `src/game/chatHints.ts` | The last three chat messages, shown just above the bottom bar for about six seconds each while the chat is not on screen |
 | `ChatView`, `ChatBox` in `src/table/Panels.tsx` | The chat and hand log: a column beside the table from 1100px wide, otherwise a panel that slides out from the right over the table. A chat icon by Standings brings it out while it is hidden. The message box is separate and always on the table's bottom bar |
 | `src/game/settings.ts` | The player's table settings, kept in `localStorage`: whether a bet arrow steps by a small or a big blind, and whether amounts show in dollars, big blinds or both |
 | `src/table/Reactions.tsx`, `roomAudio.ts`, `Studio.tsx` | Emotes and thrown items (the server's enums), synthesised room sound, per-player room styling |
-| `src/lobby/` | Sign in, register, game list, create game |
+| `src/profile/` | The player's own profile, opened from the game browser's bar and the table's toolbar: picture (cropped to a 256px square in the browser), details and password |
+| `src/lobby/` | The title page (log in, sign up) and, once signed in, the game browser (game list, search, create game) |
 
 The DOM is the source of truth for layout and accessibility. The 3D scene only draws what the DOM
 lays out, and if WebGL is not available the CSS cards are shown instead.

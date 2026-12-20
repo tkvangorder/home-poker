@@ -1,8 +1,0 @@
-<div class="chat-hints" role="log" aria-live="polite">
-  @for (hint of hints(); track hint.id) {
-    <div class="chat-hint">
-      <span class="chat-hint__sender">{{ hint.sender }}</span> {{ hint.verb }}
-      <span class="chat-hint__text">&ldquo;{{ hint.message }}&rdquo;</span>
-    </div>
-  }
-</div>

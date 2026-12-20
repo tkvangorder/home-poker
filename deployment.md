@@ -12,7 +12,7 @@ How we plan to host the server for a small beta test: one DigitalOcean machine, 
 flowchart LR
   T[Tester's browser] -->|HTTPS and WebSocket| CF[Cloudflare: rate limit, then Access sign-in]
   subgraph DO[DigitalOcean Droplet, no open web ports]
-    CFD[cloudflared] --> APP[app: Spring Boot + Angular]
+    CFD[cloudflared] --> APP[app: Spring Boot + React]
     APP --> DB[(mongo)]
     DB --- VOL[[Volume]]
   end

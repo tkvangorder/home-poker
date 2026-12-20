@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createGame, displayName, login, register, RequestError, searchGames, signOut } from '../api/rest'
+import { createGame, displayName, getPictureFileIds, login, register, RequestError, searchGames, signOut } from '../api/rest'
 import type { CashGameDetails, GameStatus, Session } from '../api/types'
 import { formatMoney, parseDollars } from '../game/money'
+import { usePictures } from '../game/useGame'
 import { defaultTheme, themes } from '../table/Studio'
+import { ProfileDialog } from '../profile/Profile'
 import { Avatar } from '../table/ui'
-import { Landscape } from './Landscape'
 
-type Modal = '' | 'login' | 'register' | 'create'
+type Modal = '' | 'login' | 'register' | 'create' | 'profile'
+
+/** The club's name, on the title page and the game browser. */
+const CLUB = 'Chico Degens Poker Club'
 
 const STATUS_LABEL: Record<GameStatus, string> = {
   SCHEDULED: 'Scheduled',
@@ -17,6 +21,10 @@ const STATUS_LABEL: Record<GameStatus, string> = {
   COMPLETED: 'Finished',
 }
 
+/**
+ * The front door. Signed out, it is the title page: the club's picture with Log in and
+ * Sign up. Signed in, it is the game browser: the list of games, search, and Create game.
+ */
 export function Lobby({
   session,
   enter,
@@ -34,16 +42,26 @@ export function Lobby({
   const [query, search] = useState('')
   const [finished, showFinished] = useState(false)
   const intent = useRef<string | null>(pendingGame)
+  // Whose profile picture is which file; a player without one gets a stock portrait.
+  const [pictureFiles, setPictureFiles] = useState<Record<string, string>>({})
+  const pictures = usePictures(pictureFiles)
+  // Pictures are decoration: the list still shows if they cannot be loaded.
+  const loadPictures = () =>
+    getPictureFileIds()
+      .then(setPictureFiles)
+      .catch(() => {})
 
   useEffect(() => {
     if (!session) {
       setGames([])
       setLoaded(false)
+      setPictureFiles({})
       return
     }
     let live = true
-    const refresh = () =>
-      searchGames(finished)
+    const refresh = () => {
+      loadPictures()
+      return searchGames(finished)
         .then((list) => {
           if (!live) return
           setGames(list)
@@ -51,6 +69,7 @@ export function Lobby({
           fail((message) => (message === 'Could not reach the card room.' ? '' : message))
         })
         .catch((err: RequestError) => live && fail(err.status === 0 ? 'Could not reach the card room.' : err.message))
+    }
     refresh()
     const timer = setInterval(refresh, 5000)
     return () => {
@@ -119,99 +138,108 @@ export function Lobby({
   const list = games
     .filter((g) => g.name?.toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => rank(a.status) - rank(b.status) || a.startTime.localeCompare(b.startTime))
-  const live = list.find((g) => g.status === 'ACTIVE' || g.status === 'SEATING')
   const register_ = modal === 'register'
   const create = modal === 'create'
 
   return (
     <div className="lobby">
-      <header>
-        <nav>
-          <strong>
-            <span>♛</span> Home Poker
-          </strong>
-          <div className="grow" />
-          {session ? (
-            <>
-              <b>{displayName(session)}</b>
+      {session ? (
+        <div className="browser" key="browser">
+          <header>
+            <nav>
+              <strong>
+                <span>♛</span> {CLUB}
+              </strong>
+              <div className="grow" />
+              <button className="profileButton" title="Your profile" onClick={() => dialog('profile')}>
+                <Avatar userId={session.id} name={displayName(session)} picture={pictures[session.id]} />
+                <span>{displayName(session)}</span>
+              </button>
               <button onClick={signOut}>Sign out</button>
-            </>
-          ) : (
-            <>
-              <button onClick={() => dialog('login')}>Log in</button>
-              <button className="gold" onClick={() => dialog('register')}>
+            </nav>
+          </header>
+          <main>
+            {!modal && error && <p role="alert">{error}</p>}
+            <div className="tools">
+              <h1>Games</h1>
+              <small className="live">
+                ● &nbsp; {games.length} {finished ? 'games' : 'open'}
+              </small>
+              <div className="grow" />
+              <button className={finished ? 'selected' : ''} aria-pressed={finished} onClick={() => showFinished(!finished)}>
+                Include finished {finished ? '✓' : ''}
+              </button>
+              <input
+                type="search"
+                placeholder="Search games"
+                aria-label="Search games"
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+              <button className="gold" onClick={() => open('create')}>
+                ＋ Create game
+              </button>
+            </div>
+            {list.map((g) => {
+              const theme = themes[defaultTheme(g.id)]
+              const players = (g.players ?? []).filter((p) => p.status !== 'OUT')
+              const closed = g.status === 'COMPLETED'
+              return (
+                <article key={g.id}>
+                  <img className="thumb" alt="" src={theme.image} />
+                  <div className="title">
+                    <h3>{g.name || 'Untitled game'}</h3>
+                    <label>
+                      <span className={'status ' + g.status.toLowerCase()}>{STATUS_LABEL[g.status]}</span> ·{' '}
+                      {formatMoney(g.smallBlind)} / {formatMoney(g.bigBlind)} · up to {formatMoney(g.maxBuyIn)} ·{' '}
+                      {g.status === 'SCHEDULED' ? 'starts ' + when(g.startTime) : 'hosted by ' + displayName(g.owner)}
+                    </label>
+                  </div>
+                  <div className="faces">
+                    {players.slice(0, 9).map((p) => (
+                      <Avatar key={p.user.id} userId={p.user.id} name={displayName(p.user)} picture={pictures[p.user.id]} />
+                    ))}
+                  </div>
+                  <b>{players.length}</b>
+                  <button className="join" disabled={closed} onClick={() => open(g.id)}>
+                    {closed ? 'Finished' : g.status === 'ACTIVE' || g.status === 'PAUSED' ? 'Join game' : 'Take a seat'}
+                  </button>
+                </article>
+              )
+            })}
+            {loaded && !list.length && (
+              <p>{games.length ? 'No games match that search.' : 'No games yet. Create one and invite the regulars.'}</p>
+            )}
+          </main>
+        </div>
+      ) : (
+        <main className="titlePage" key="title">
+          <img className="titleArt" src="/media/title.jpg" alt="Dogs around a card table, playing poker" />
+          <div className="titleCopy">
+            <small>◆ &nbsp; THE HOME GAME</small>
+            <h1>{CLUB}</h1>
+            <p>Deal me in.</p>
+            <div className="titleActions">
+              <button className="gold" onClick={() => dialog('login')}>
+                Log in
+              </button>
+              <button className="outline" onClick={() => dialog('register')}>
                 Sign up
               </button>
-            </>
-          )}
-        </nav>
-      </header>
-      <main>
-        {!modal && error && <p role="alert">{error}</p>}
-        <section className="hero">
-          <Landscape />
-          <div className="copy">
-            <small>◆ &nbsp; THE HOME GAME</small>
-            <h1>Take a seat.</h1>
-            <p>No-limit Texas Hold’em with the regulars. Real stacks, real pots.</p>
-            <button className="gold" disabled={!!session && !live} onClick={() => (live ? open(live.id) : open('create'))}>
-              {session ? (live ? 'Join ' + live.name : 'No game running') : 'Sign in to play'} &nbsp; →
-            </button>
-            <button className="outline" onClick={() => open('create')}>
-              ＋ Create game
-            </button>
+            </div>
+            {!modal && error && <p role="alert">{error}</p>}
           </div>
-        </section>
-        <div className="tools">
-          <h2>Games</h2>
-          {session && (
-            <small className="live">
-              ● &nbsp; {games.length} {finished ? 'games' : 'open'}
-            </small>
-          )}
-          <div className="grow" />
-          <button className={finished ? 'selected' : ''} aria-pressed={finished} onClick={() => showFinished(!finished)}>
-            Include finished {finished ? '✓' : ''}
-          </button>
-          <input
-            type="search"
-            placeholder="Search games"
-            aria-label="Search games"
-            value={query}
-            onChange={(e) => search(e.target.value)}
-          />
-        </div>
-        {list.map((g) => {
-          const theme = themes[defaultTheme(g.id)]
-          const players = (g.players ?? []).filter((p) => p.status !== 'OUT')
-          const closed = g.status === 'COMPLETED'
-          return (
-            <article key={g.id}>
-              <img className="thumb" alt="" src={theme.image} />
-              <div className="title">
-                <h3>{g.name || 'Untitled game'}</h3>
-                <label>
-                  <span className={'status ' + g.status.toLowerCase()}>{STATUS_LABEL[g.status]}</span> ·{' '}
-                  {formatMoney(g.smallBlind)} / {formatMoney(g.bigBlind)} · up to {formatMoney(g.maxBuyIn)} ·{' '}
-                  {g.status === 'SCHEDULED' ? 'starts ' + when(g.startTime) : 'hosted by ' + displayName(g.owner)}
-                </label>
-              </div>
-              <div className="faces">
-                {players.slice(0, 9).map((p) => (
-                  <Avatar key={p.user.id} userId={p.user.id} name={displayName(p.user)} />
-                ))}
-              </div>
-              <b>{players.length}</b>
-              <button className="join" disabled={closed} onClick={() => open(g.id)}>
-                {closed ? 'Finished' : g.status === 'ACTIVE' || g.status === 'PAUSED' ? 'Join game' : 'Take a seat'}
-              </button>
-            </article>
-          )
-        })}
-        {session && loaded && !list.length && <p>No games yet. Create one and invite the regulars.</p>}
-        {!session && <p>Sign in to see the games in progress.</p>}
-      </main>
-      {modal && (
+        </main>
+      )}
+      {modal === 'profile' && session && (
+        <ProfileDialog
+          session={session}
+          picture={pictures[session.id]}
+          pictureChanged={loadPictures}
+          close={() => dialog('')}
+        />
+      )}
+      {modal && modal !== 'profile' && (
         <div className="shade">
           <form role="dialog" aria-label={modal} onSubmit={submit} key={modal}>
             <button
@@ -225,7 +253,7 @@ export function Lobby({
             >
               ✕
             </button>
-            <small>♛ &nbsp; HOME POKER</small>
+            <small>♛ &nbsp; {CLUB.toUpperCase()}</small>
             <h2>{create ? 'Create a game' : register_ ? 'Join the club' : 'Welcome back'}</h2>
             {create ? (
               <>

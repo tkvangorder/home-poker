@@ -1,0 +1,33 @@
+/* The player's own profile, opened from the game browser and from the table. */
+.profile{padding:0;width:min(94%,460px);max-height:92dvh;overflow:auto;color:#f7f5f1;background:#151d30;border:1px solid #37415a;border-radius:18px;box-shadow:0 24px 80px #000b;font:15px system-ui,sans-serif;text-align:left}
+.profile::backdrop{background:#080c19cd}
+.profile>div{padding:28px 30px}
+.profile .close{float:right;padding:2px 6px}
+.profile small{color:#ffd07d;font:bold 11px system-ui;letter-spacing:2px}
+.profile h2{font:bold 30px Georgia,serif;margin:10px 0 18px;overflow-wrap:anywhere}
+.profile h3{font:bold 13px system-ui;letter-spacing:.12em;text-transform:uppercase;color:#ffd07d;margin:0 0 14px}
+.profile form{border-top:1px solid #273048;margin-top:22px;padding-top:20px}
+.profile label{display:block;color:#abb5cb;font-size:13px}
+.profile input{display:block;width:100%;margin:6px 0 14px;border-radius:10px;font:600 14px system-ui;padding:11px 14px;color:inherit;background:#121a2dd9;border:1px solid #37415a}
+.profile input[type=file]{display:none}
+.profile input:disabled{color:#929db5;background:#1a2133}
+.profile .seatFields{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.profile p{color:#abb5cb;font-size:13px;margin:0 0 14px;line-height:1.45}
+.profile p.saved{color:#77eac1}
+.profile [role=alert]{color:#ff9fa2}
+.profile button{border-radius:10px;font:600 14px system-ui;padding:11px 18px;border:1px solid transparent;color:inherit;background:transparent;cursor:pointer}
+.profile button.outline{background:#121a2dd9;border-color:#37415a;margin:0}
+.profile button.gold{color:#271808;background:linear-gradient(#ffda91,#f5b75f)}
+.profile button:hover:not(:disabled){filter:brightness(1.15)}
+.profile button:disabled{opacity:.6;cursor:default}
+.profilePicture{display:flex;align-items:center;gap:18px}
+.profilePicture .avatar{flex:none;width:84px;height:84px;margin:0;border:2px solid #f5b75f88;border-radius:50%;object-fit:cover;display:block}
+.profilePicture p{margin:10px 0 0}
+.profilePicture button{margin-right:8px}
+@media(max-width:480px){.profile>div{padding:22px 18px}.profile .seatFields{grid-template-columns:1fr}}
+
+/* The signed-in player's name in the game browser's bar opens the profile. */
+.profileButton{display:flex;align-items:center;gap:10px;padding:6px 14px 6px 6px}
+.profileButton .avatar{flex:none;width:34px;height:34px;margin:0;border-width:0}
+nav button{white-space:nowrap;flex:none}
+@media(max-width:740px){.profileButton{padding:4px}.profileButton span:not(.avatar){display:none}}

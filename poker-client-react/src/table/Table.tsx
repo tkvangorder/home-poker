@@ -13,6 +13,7 @@ import { arrivalMs, Celebration } from './Celebration'
 import { ChatHints } from './ChatHints'
 import { Choreographer, pacing, type CardSlot } from './choreography'
 import { BuyInDialog, ChatBox, ChatView, HelpPanel, HostPanel, SoundPanel, StandingsPanel, TableSettingsPanel, type PanelName } from './Panels'
+import { ProfileDialog } from '../profile/Profile'
 import { ReactionMenu, SymbolArt, useReactions } from './Reactions'
 import { createRoomAudio, type Mix, type RoomAudio } from './roomAudio'
 import { Environment, Studio, themes, useAppearance } from './Studio'
@@ -122,7 +123,7 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
   const settings = useAppearance(gameId, me)
   const { look, editing, edit } = settings
   const track = themes[look.ambience].sound
-  const [panel, open] = useState<PanelName | ''>('')
+  const [panel, open] = useState<PanelName | 'Profile' | ''>('')
   const [mix, setMix] = useState(savedMix)
   const [reactionsOn, setReactionsOn] = useState(() => savedFlag('pokerReact.reactions', true))
   const [flat, setFlat] = useState(false)
@@ -649,6 +650,9 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
             >
               <Icon name="brush" />
             </button>
+            <button aria-label="Your profile" title="Your profile" onClick={() => open('Profile')}>
+              <Icon name="user" />
+            </button>
             <button aria-label="Table settings" title="Table settings" onClick={() => open('Table settings')}>
               <Icon name="gear" />
             </button>
@@ -811,6 +815,15 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
           />
         )}
         {panel === 'How to play' && <HelpPanel close={() => open('')} />}
+        {panel === 'Profile' && (
+          <ProfileDialog
+            session={session}
+            picture={pictures[me]}
+            // Nothing is pushed when a picture changes: ask again so our own seat shows it.
+            pictureChanged={() => send({ commandId: 'get-profile-pictures' })}
+            close={() => open('')}
+          />
+        )}
         {panel === 'Table settings' && (
           <TableSettingsPanel
             smallBlind={table?.smallBlindAmount || game.smallBlind}
