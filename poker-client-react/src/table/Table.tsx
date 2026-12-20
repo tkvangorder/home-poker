@@ -476,7 +476,7 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
   const unreadChat = game.log.filter((e) => e.kind === 'chat' && e.senderId !== me && e.id > seenChat).length
   // The chat is a column on the right. On a wide window it sits beside the table, open
   // unless the player hid it; otherwise it slides out over the table and is collapsed to
-  // go back. While it is hidden a chat icon by Standings brings it out, and new messages
+  // go back. While it is hidden a chat icon by the message box brings it out, and new messages
   // are hinted on the table.
   const chatBeside = useMediaQuery(CHAT_BESIDE_QUERY) && !editing
   const [besideWanted, setBesideWanted] = useState(() => savedFlag('pokerReact.chatDock', true))
@@ -634,7 +634,7 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
                 disabled={room === 0}
                 onClick={() => setAddOn(true)}
               >
-                <Icon name="chips" />
+                <Icon name="money" />
               </button>
             )}
             {admin && (
@@ -642,14 +642,6 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
                 <Icon name="key" />
               </button>
             )}
-            <button
-              aria-label="Customize table"
-              title="Customize table"
-              aria-expanded={editing}
-              onClick={() => edit(!editing)}
-            >
-              <Icon name="brush" />
-            </button>
             <button aria-label="Your profile" title="Your profile" onClick={() => open('Profile')}>
               <Icon name="user" />
             </button>
@@ -776,24 +768,22 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
           <ChatHints log={game.log} names={names} me={me} quiet={chatOnScreen} />
         </div>
         <div className="tableBar">
+          <button aria-label="Standings" onClick={() => open('Standings')}>
+            <Icon name="scores" />
+            <span>Standings</span>
+          </button>
           <ChatBox send={sendChat} />
-          <div className="tableBarEnd">
-            {!chatOnScreen && (
-              <button
-                aria-label={unreadChat ? `Show chat, ${unreadChat} unread` : 'Show chat'}
-                title="Show chat"
-                className="showChat"
-                onClick={toggleChat}
-              >
-                <Icon name="chat" />
-                {unreadChat > 0 && <i aria-hidden="true">{unreadChat > 9 ? '9+' : unreadChat}</i>}
-              </button>
-            )}
-            <button aria-label="Standings" onClick={() => open('Standings')}>
-              <Icon name="scores" />
-              <span>Standings</span>
+          {!chatOnScreen && (
+            <button
+              aria-label={unreadChat ? `Show chat, ${unreadChat} unread` : 'Show chat'}
+              title="Show chat"
+              className="showChat"
+              onClick={toggleChat}
+            >
+              <Icon name="chat" />
+              {unreadChat > 0 && <i aria-hidden="true">{unreadChat > 9 ? '9+' : unreadChat}</i>}
             </button>
-          </div>
+          )}
         </div>
         {!chatBeside && chatOnScreen && <ChatView game={game} me={me} beside={false} hide={toggleChat} />}
         {notice && (
@@ -829,6 +819,10 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
             smallBlind={table?.smallBlindAmount || game.smallBlind}
             bigBlind={table?.bigBlindAmount || game.bigBlind}
             close={() => open('')}
+            customize={() => {
+              open('')
+              edit(true)
+            }}
           />
         )}
         {panel === 'Host controls' && (
