@@ -185,6 +185,8 @@
 /* The same look as the option buttons in Customize table (`.choices` in studio.css). */
 .tableSettings .drawerTabs button { justify-content: center; padding: 9px 10px; border-radius: 14px; color: #d1c8c2; background: #ffffff08; border: 1px solid #ffffff22; box-shadow: none; }
 .tableSettings .drawerTabs button[aria-pressed='true'] { color: #ffda93; border-color: #ffcc80; background: #6740205c; }
+.tableSettings .customize { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; margin-bottom: 8px; padding: 11px 16px; border-radius: 14px; color: #ffda93; background: #6740205c; border: 1px solid #ffcc80; }
+.tableSettings .customize:hover { filter: brightness(1.2); }
 .tableSettings p { margin: 0; font-size: 13px; }
 .conversation { min-height: 180px; display: flex; flex-direction: column; }
 .conversation .line { margin: 4px 0; font-size: 14px; display: flex; gap: 8px; align-items: baseline; }

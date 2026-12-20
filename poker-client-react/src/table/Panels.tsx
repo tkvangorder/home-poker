@@ -244,10 +244,13 @@ export function SoundPanel({
 export function TableSettingsPanel({
   smallBlind,
   bigBlind,
+  customize,
   close,
 }: {
   smallBlind: number
   bigBlind: number
+  /** Opens Customize table, which restyles the room for this player only. */
+  customize: () => void
   close: () => void
 }) {
   const { stepUnit, display } = useTableSettings()
@@ -286,6 +289,14 @@ export function TableSettingsPanel({
           </div>
           <p>{displays.find(([value]) => value === display)?.[2]}</p>
         </fieldset>
+        <fieldset>
+          <legend>Look of the room</legend>
+          <button type="button" className="customize" onClick={customize}>
+            <Icon name="brush" />
+            Customize table
+          </button>
+          <p>Change the room, the table and the cards. Only you see your changes.</p>
+        </fieldset>
       </div>
     </Drawer>
   )
@@ -312,7 +323,7 @@ export function HelpPanel({ close }: { close: () => void }) {
         After the hand you can tap your cards to show them. The smile beside your name sends an emote, or throws
         something at another player. Press Escape to cancel a throw.
       </p>
-      <p>The camera button switches between the angled and overhead views. The brush restyles the room for you only.</p>
+      <p>The camera button switches between the angled and overhead views. Customize table, under the gear, restyles the room for you only.</p>
     </Drawer>
   )
 }

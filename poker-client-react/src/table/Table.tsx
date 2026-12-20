@@ -642,14 +642,6 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
                 <Icon name="key" />
               </button>
             )}
-            <button
-              aria-label="Customize table"
-              title="Customize table"
-              aria-expanded={editing}
-              onClick={() => edit(!editing)}
-            >
-              <Icon name="brush" />
-            </button>
             <button aria-label="Your profile" title="Your profile" onClick={() => open('Profile')}>
               <Icon name="user" />
             </button>
@@ -827,6 +819,10 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
             smallBlind={table?.smallBlindAmount || game.smallBlind}
             bigBlind={table?.bigBlindAmount || game.bigBlind}
             close={() => open('')}
+            customize={() => {
+              open('')
+              edit(true)
+            }}
           />
         )}
         {panel === 'Host controls' && (
