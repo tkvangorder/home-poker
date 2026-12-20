@@ -634,7 +634,7 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
                 disabled={room === 0}
                 onClick={() => setAddOn(true)}
               >
-                <Icon name="chips" />
+                <Icon name="money" />
               </button>
             )}
             {admin && (
