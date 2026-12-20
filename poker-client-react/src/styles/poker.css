@@ -247,20 +247,21 @@ button.danger { color: #fff; background: #a3302b; border-color: #ff9f8a; }
   .dealerButton { transition: none; }
 }
 
-/* ---------- the bar along the bottom: chat, the message box, standings ---------- */
+/* ---------- the bar along the bottom: standings on the left; chat and the message box on the
+   right, under the chat column ---------- */
 .salon { grid-template-rows: auto 1fr auto auto; }
 .controls, .controls.acting { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 6px; position: relative; }
 .middle { width: 100%; }
 .tableBar { display: flex; align-items: center; gap: 10px; padding: 4px 3vw max(12px, env(safe-area-inset-bottom)); }
-.tableBarEnd { display: flex; align-items: center; gap: 10px; margin-left: auto; }
-.tableBarEnd button {
+.tableBar > button {
   display: flex; align-items: center; gap: 10px; flex: none; color: inherit; padding: 9px 16px; border-radius: 25px;
   background: linear-gradient(#24202ce6, #100e14eb); border: 1px solid #ac865686; box-shadow: 0 4px 14px #0006;
 }
-.tableBarEnd button:hover { border-color: var(--light); filter: brightness(1.2); }
-.tableBarEnd .showChat { padding: 9px 11px; position: relative; }
+.tableBar > button:hover { border-color: var(--light); filter: brightness(1.2); }
+.tableBar > button:first-child { margin-right: auto; }
+.tableBar > .showChat { padding: 9px 11px; position: relative; }
 /* How many messages are unread while the chat is hidden. */
-.tableBarEnd .showChat i {
+.tableBar > .showChat i {
   position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
   display: grid; place-items: center; font: 800 11px system-ui; font-style: normal;
   color: #06231a; background: #80efbe; border: 2px solid #120e10; box-shadow: 0 2px 6px #0008;
@@ -280,14 +281,15 @@ button.danger { color: #fff; background: #a3302b; border-color: #ff9f8a; }
 }
 
 /* ---------- chat hints: the last few messages, shown just above the bottom bar ---------- */
-/* On a wide table they sit in the gutter to the left of the action bar, clear of the table. */
+/* On a wide table they sit in the gutter to the right of the action bar, clear of the table
+   and straight above the message box. */
 .chatHints {
-  position: absolute; left: 3vw; bottom: 6px; z-index: 4; pointer-events: none;
-  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  position: absolute; right: 3vw; bottom: 6px; z-index: 4; pointer-events: none;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
   width: min(320px, calc(50% - 320px - 3vw - 16px));
 }
 .chatHints p {
-  margin: 0; padding: 7px 12px; border-radius: 14px 14px 14px 4px; max-width: 100%;
+  margin: 0; padding: 7px 12px; border-radius: 14px 14px 4px 14px; max-width: 100%;
   font: 500 14px/1.35 system-ui; color: #f4ead9;
   background: #100e14e6; border: 1px solid #ac865680; box-shadow: 0 4px 14px #0007;
   animation: hint var(--life, 6s) ease-out forwards;
@@ -303,11 +305,11 @@ button.danger { color: #fff; background: #a3302b; border-color: #ff9f8a; }
 /* No gutter (a narrow window, or the table sharing it with Customize table): the hints take
    the bar's width, above the waiting note, and move above the bar while the action bar is in use. */
 @media (max-width: 1199px) {
-  .chatHints { left: 12px; bottom: 58px; width: min(320px, calc(100% - 24px)); }
+  .chatHints { right: 12px; bottom: 58px; width: min(320px, calc(100% - 24px)); }
   .chatHints p { font-size: 13px; padding: 5px 10px; }
   .controls.acting .chatHints { bottom: calc(100% + 6px); }
 }
-.editing .chatHints { left: 12px; bottom: 58px; width: min(320px, calc(100% - 24px)); }
+.editing .chatHints { right: 12px; bottom: 58px; width: min(320px, calc(100% - 24px)); }
 .editing .controls.acting .chatHints { bottom: calc(100% + 6px); }
 
 /* ---------- the chat itself: a column beside the table, or a panel that slides over it ---------- */
@@ -342,9 +344,8 @@ button.danger { color: #fff; background: #a3302b; border-color: #ff9f8a; }
 
 @media (max-width: 760px), (max-height: 680px) {
   .tableBar { padding: 2px 12px max(8px, env(safe-area-inset-bottom)); gap: 6px; }
-  .tableBarEnd { gap: 6px; }
-  .tableBarEnd button, .tableBarEnd .showChat { padding: 8px 10px; }
-  .tableBarEnd button span { display: none; }
+  .tableBar > button, .tableBar > .showChat { padding: 8px 10px; }
+  .tableBar > button span { display: none; }
   .chatBox { flex: 1; }
   .chatBox input { padding: 8px 12px; }
   .chatBox button { padding: 8px 12px; }
