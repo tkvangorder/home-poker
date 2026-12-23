@@ -46,6 +46,7 @@ public class JwtTokenService {
    */
   public String generateToken(User user) {
     return Jwts.builder()
+        .json(JwtJson.SERIALIZER)
         .subject(user.id())
         .issuedAt(new Date())
         .expiration(new Date(System.currentTimeMillis() + (expiration.getSeconds() * 1000)))
@@ -72,6 +73,7 @@ public class JwtTokenService {
    */
   public Claims extractClaims(String jwtToken) {
     Claims claims = Jwts.parser()
+        .json(JwtJson.DESERIALIZER)
         .verifyWith(verificationKey)
         .build()
         .parseSignedClaims(jwtToken)
