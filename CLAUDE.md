@@ -28,15 +28,9 @@ docker-compose up
 # Run all Java tests (the client's Vitest suite runs under check/build, see npmTest below)
 ./gradlew clean test
 
-# Run tests for a specific module
-./gradlew :poker-server:test
-./gradlew :poker-common:test
+# Client tests
 ./gradlew :poker-client-react:npmTest       # client unit tests (Vitest) through Gradle
 cd poker-client-react && npm test           # same tests, direct
-
-# Run a specific test class / method
-./gradlew :poker-server:test --tests "org.homepoker.poker.ClassicPokerRankerTest"
-./gradlew :poker-server:test --tests "org.homepoker.poker.ClassicPokerRankerTest.testFiveCardHandResults"
 ```
 
 **Game-loop tests** use the in-memory fixtures in `poker-server/src/test/java/org/homepoker/test/` (`GameManagerTestFixture`, `SplitPotScenarioFixture`, `DeckBuilder`). These need no Spring context or database. Submit a command, call `tick()`, and assert on state and captured events synchronously. No sleeps, no awaits. The `test-game-scenario` skill has the details.
@@ -45,23 +39,9 @@ cd poker-client-react && npm test           # same tests, direct
 
 ## Module Structure
 
-**poker-common** — Shared models:
-- `model/command/` — Commands (`JoinGame`, `LeaveGame`, `StartGame`, `BuyIn`, `PlayerActionCommand`, `TableCommand`, etc.)
-- `model/event/` — Events: `PokerEvent`, `GameEvent`, `TableEvent`, `UserEvent`, with concrete records in `game/`, `table/`, `user/`
-- `model/game/` — Core game models (`Table`, `Seat`, `Player`, `PlayerAction`, `HandPhase`, `GameStatus`)
-- `model/game/cash/` — Cash game models (`CashGame`, `CashGameDetails`)
-- `model/poker/` — Card models (`Card`, `CardSuit`, `CardValue`)
-- `model/user/` — User models (`User`, `UserLogin`, `UserRole`)
+**poker-common** — Shared models under `model/`.
 
-**poker-server** — Main application:
-- `game/` — Game management: `GameManager<T>` abstract base, `CashGameManager`, `table/TexasHoldemTableManager`
-- `poker/` — Hand ranking (`BitwisePokerRanker` is the one used in production) and `Deck`
-- `recording/` — Event store for admin hand replay (`EventRecorder`, `EventRecorderService`)
-- `security/` — JWT auth with Spring Security (`JwtTokenService`, `JwtAuthenticationFilter`, `WebSecurityConfiguration`)
-- `rest/` — REST controllers (`AuthenticationController`, `UserController`, `UserPictureController`, `CashGameController`, `ReplayController`, `SpaForwardingController`)
-- `websocket/` — WebSocket handler for real-time game updates
-- `user/` — User management with MongoDB (`UserManager`, `UserRepository`)
-- `threading/` — `VirtualThreadManager` (virtual threads, plus the single-thread mode used for debugging and tests)
+**poker-server** — Main application. `BitwisePokerRanker` is the hand ranker used in production.
 
 **poker-client-react** — The browser client: React 18 + React Three Fiber, built with Vite. See `poker-client-react/README.md`.
 - Static files go under `public/media/`; Vite bundles land in `assets/`. Both prefixes are already public in `WebSecurityConfiguration`.
