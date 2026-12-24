@@ -5,17 +5,19 @@ networks:
     driver: bridge
 
 volumes:
-  mongodata:
+  # Not "mongodata": that was written by a newer MongoDB, which 8.0 cannot open.
+  mongodata-8.0:
   mongoconfig:
 
 services:
   mongo:
     container_name: mongo
-    image: mongo:latest
+    # The same version as deploy/compose.yml and BaseIntegrationTest.
+    image: mongo:8.0.40
     networks:
       - build-docker-network
     ports:
       - "27017:27017"
     volumes:
-     - mongodata:/data/db
+     - mongodata-8.0:/data/db
      - mongoconfig:/data/configdb

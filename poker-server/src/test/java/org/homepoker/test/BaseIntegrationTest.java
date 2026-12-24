@@ -21,7 +21,7 @@ import org.testcontainers.mongodb.MongoDBContainer;
 public class BaseIntegrationTest {
 
   @ServiceConnection
-  public static MongoDBContainer mongoDBContainer = new MongoDBContainer("mongo:latest");
+  public static MongoDBContainer mongoDBContainer = new MongoDBContainer("mongo:8.0.40");
 
   static {
     mongoDBContainer.start();
