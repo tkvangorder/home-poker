@@ -2,7 +2,7 @@
 
 How we plan to host the server for a small beta test: one DigitalOcean machine, reachable only through Cloudflare.
 
-**Status: Phases 2 and 3 are written, and the first-boot script of Phase 4; the backup job is not.** Nothing is deployed yet. Prices, plan limits and dashboard steps were checked against the providers' documentation on 2026-12-13.
+**Status: The infrastructure exists (Phase 3), created on 2026-12-24. The app is not live yet, and the backup job is not written.** Prices, plan limits and dashboard steps were checked against the providers' documentation on 2026-12-13.
 
 > This repository is public. Passcodes, tokens, keys, Terraform state, and testers' email addresses never go in it. This document uses `example.com` for our domain.
 
@@ -40,11 +40,11 @@ flowchart LR
 
 | Item | Per month |
 |---|---|
-| Droplet, 2 GB / 1 vCPU / 50 GB disk (`s-1vcpu-2gb`) | $12.00 |
+| Droplet, 2 GB / 1 vCPU / 50 GB disk (`s-1vcpu-2gb-intel`) | $14.00 |
 | Volume, 10 GiB | $1.00 |
 | Cloudflare DNS, Tunnel, one rate-limit rule, and Access for up to 50 people | $0 |
 | Backups and Terraform state in R2 (first 10 GB free) | $0 |
-| **Total** | **$13**, plus the domain, paid yearly (Cloudflare charges cost price and shows it at checkout) |
+| **Total** | **$15**, plus the domain, paid yearly (Cloudflare charges cost price and shows it at checkout) |
 
 **Can a flood run up the bill?** Not realistically. The Droplet's price is fixed and inbound traffic is free. Outbound traffic includes 2,000 GiB a month, then costs $0.01 per GiB, and strangers are stopped before they can cause any. We also set a spend alert.
 
@@ -99,6 +99,7 @@ Turn on two-factor sign-in for both accounts, and keep every token below in a pa
 |---|---|
 | `Dockerfile` | Runs the Spring Boot jar on a Java 25 runtime, as a non-root user |
 | `deploy/compose.yml` | The three services below |
+| `deploy/deploy.sh` | Puts a version of the app on the server, or rolls one back |
 | `deploy/compose.local.yml`, `deploy/local.env` | Run the same stack on a Mac without the tunnel, with public throwaway settings |
 | `.github/workflows/ci.yml` | Run the tests on pull requests; on `main`, build the image and push it to GHCR tagged with the commit |
 
@@ -150,7 +151,7 @@ Terraform runs on our own computer, never on the Droplet or in GitHub Actions.
 
 | Resource | Setting |
 |---|---|
-| Droplet | Ubuntu LTS, `s-1vcpu-2gb`, our SSH key, first-boot script |
+| Droplet | Ubuntu LTS, `s-1vcpu-2gb-intel`, our SSH key, first-boot script |
 | Volume | 10 GiB, XFS (recommended for MongoDB), protected with `prevent_destroy` |
 | Firewall | Inbound: SSH from your own IP address only. Outbound: everything. |
 
@@ -173,20 +174,15 @@ cp backend.hcl.example backend.hcl
 cp terraform.tfvars.example terraform.tfvars
 ```
 
-Then, in each new terminal, set the tokens from Phase 1. Typed this way, they stay out of the shell's history:
+Then, for the first run and every later change:
 
 ```bash
-read -rs "CLOUDFLARE_API_TOKEN?Cloudflare API token: "; export CLOUDFLARE_API_TOKEN
-read -rs "DIGITALOCEAN_TOKEN?DigitalOcean token: "; export DIGITALOCEAN_TOKEN
-read -rs "AWS_ACCESS_KEY_ID?R2 state token, access key ID: "; export AWS_ACCESS_KEY_ID
-read -rs "AWS_SECRET_ACCESS_KEY?R2 state token, secret access key: "; export AWS_SECRET_ACCESS_KEY
-
-terraform init -backend-config=backend.hcl   # the first time, and after changing versions
-terraform plan                               # shows what would change, and changes nothing
-terraform apply                              # shows the same, then asks
+source apply.sh
 ```
 
-`terraform output ssh` prints how to log in, and `terraform output -raw tunnel_token` prints the value for `TUNNEL_TOKEN`.
+It asks for the tokens from Phase 1, then runs `terraform init` and `terraform apply`. **Nothing changes until you read the plan and type `yes`**; anything else cancels. The tokens stay hidden, out of the shell's history, and only in that terminal, where you can then run other Terraform commands.
+
+`terraform output ssh` prints the server's address, and `terraform output -raw tunnel_token` prints the value for `TUNNEL_TOKEN`.
 
 ---
 
@@ -205,12 +201,26 @@ The first-boot script contains **no secrets**, because any program on the Drople
 
 Changing the script does not affect a running Droplet. It takes effect when the machine is rebuilt (see "Running it").
 
+### Logging in
+
+Add the server to `~/.ssh/config`, with the address from `terraform output ssh`. After that, `ssh home-poker` and `deploy/deploy.sh` need only the SSH key, not the Terraform tokens:
+
+```
+Host home-poker
+  HostName <server address>
+  User root
+  IdentityFile ~/.ssh/home-poker
+  IdentitiesOnly yes
+```
+
+A rebuilt machine has a new address and a new identity, so update this and accept its new fingerprint.
+
 ### Storage
 
 | Path | On | Holds | If the Droplet is rebuilt |
 |---|---|---|---|
 | `/mnt/poker-data/mongo` | Volume | All data: users, games, recorded hands, pictures | Kept |
-| `/opt/poker/compose.yml` | Droplet | Copied from this repository | Copy it again |
+| `/opt/poker/compose.yml` | Droplet | Copied by `deploy/deploy.sh` | Deploy again |
 | `/opt/poker/.env` | Droplet | Secrets | Restore from the password manager |
 
 **If the volume is not mounted, Mongo must not start.** Docker would otherwise create an empty folder in its place and the app would come up with no users or games. Compose prevents this with `create_host_path: false` on the `mongo` subfolder, which exists only on the volume. Docker itself also waits for the volume, and does not start without it.
@@ -237,7 +247,7 @@ In `/opt/poker/.env`, owned by root and readable only by root (`chmod 600`). Com
 ## Phase 5: Go live
 
 1. [ ] `terraform apply`, then review Access in the dashboard: one application, one policy, only your email.
-2. [ ] Copy `compose.yml`, write `.env`, and run `docker compose up -d`.
+2. [ ] Write `.env` on the server, then run `deploy/deploy.sh`.
 3. [ ] From a phone on mobile data, open the site. You should get the Access sign-in, not the app.
 4. [ ] **Register every admin login ID yourself.** Whoever registers one first becomes that admin.
 5. [ ] Play a hand with two browsers. Leave the table quiet for five minutes, and check it is still connected.
@@ -253,15 +263,17 @@ A tester signs in twice the first time: an emailed PIN for Cloudflare, then an a
 
 ## Running it
 
+Commands that start with `docker` run on the server, in `/opt/poker`.
+
 | Task | How |
 |---|---|
-| **Deploy** | Set `IMAGE_TAG`, then `docker compose pull && docker compose up -d`. Games pause for a few seconds and resume. |
-| **Roll back** | Set the previous `IMAGE_TAG` and do the same. If the new version changed how data is stored, check first that the old one can read it. |
+| **Deploy** | When CI has finished on `main`: `deploy/deploy.sh`. It shows what will change, then asks. Games pause for a few seconds and resume. |
+| **Roll back** | `deploy/deploy.sh <commit>`. If the new version changed how data is stored, check first that the old one can read it. |
 | **Logs** | `docker compose logs -f app` |
 | **Add a tester** | Add the email to the Terraform variables and apply. |
 | **Remove a tester** | Remove the email, apply, and revoke their session in Zero Trust. Restart the app to drop a game they still have open. |
 | **Change the JWT key or passcode** | Edit `.env`, then `docker compose up -d`. A new JWT key signs everyone out. |
-| **Rebuild the machine** | `docker compose down`, then `terraform apply -replace=digitalocean_droplet.poker`. Copy `compose.yml`, restore `.env`, start. The volume keeps the data. |
+| **Rebuild the machine** | `docker compose down`, then `terraform apply -replace=digitalocean_droplet.poker`. Update `~/.ssh/config`, restore `.env`, then `deploy/deploy.sh`. The volume keeps the data. |
 | **Finish security updates** | If `/var/run/reboot-required` exists, `reboot` when nobody is playing. |
 | **Emergency stop** | `docker compose stop cloudflared`. The site is unreachable at once. |
 
