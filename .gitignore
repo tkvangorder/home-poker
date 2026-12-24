@@ -51,3 +51,8 @@ poker-client-react/dist/
 
 # Deployment secrets
 .env
+*.tfvars
+*.tfstate*
+*.tfplan
+.terraform/
+infra/backend.hcl
