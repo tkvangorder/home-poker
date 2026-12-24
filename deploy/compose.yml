@@ -1,0 +1,59 @@
+# The deployed stack; see deployment.md. Lives at /opt/poker/compose.yml, next to the .env with its secrets.
+# To try it on a Mac, add compose.local.yml.
+name: poker
+
+x-defaults: &defaults
+  # Also starts them after a reboot, unless they were stopped by hand.
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "5"
+
+services:
+  cloudflared:
+    <<: *defaults
+    image: cloudflare/cloudflared:2026.12.2
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?}
+    networks: [edge]
+    depends_on: [app]
+    mem_limit: 128m
+
+  app:
+    <<: *defaults
+    image: ghcr.io/tkvangorder/home-poker:${IMAGE_TAG:?}
+    environment:
+      POKER_SECURITY_ADMINUSERS: ${POKER_SECURITY_ADMINUSERS:?}
+      POKER_SECURITY_PASSCODE: ${POKER_SECURITY_PASSCODE:?}
+      POKER_SECURITY_JWTVERIFICATIONKEY: ${POKER_SECURITY_JWTVERIFICATIONKEY:?}
+      POKER_RECORDING_RETENTION: ${POKER_RECORDING_RETENTION:-90d}
+      SPRING_MONGODB_URI: ${SPRING_MONGODB_URI:-mongodb://mongo:27017/homepoker}
+    networks: [edge, data]
+    # Mongo stops after the app, so the app can still save every game.
+    depends_on: [mongo]
+    stop_grace_period: 30s
+    mem_limit: 900m
+
+  mongo:
+    <<: *defaults
+    # Upgrade one major version at a time, after a backup.
+    image: mongo:8.0.40
+    command: --wiredTigerCacheSizeGB 0.25
+    networks: [data]
+    volumes:
+      - type: bind
+        source: /mnt/poker-data/mongo
+        target: /data/db
+        bind:
+          # The folder exists only on the volume. If that is not mounted, fail instead of starting empty.
+          create_host_path: false
+    mem_limit: 600m
+
+networks:
+  edge:
+  # No way in or out, except through the app.
+  data:
+    internal: true

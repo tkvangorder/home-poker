@@ -3,6 +3,7 @@
 *.7z
 *.zip
 *.jar
+!gradle/wrapper/gradle-wrapper.jar
 *~
 bin
 .metadata
@@ -47,3 +48,6 @@ coverage
 
 # React client (poker-client-react)
 poker-client-react/dist/
+
+# Deployment secrets
+.env

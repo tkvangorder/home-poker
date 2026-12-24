@@ -102,7 +102,9 @@ class WebSocketLimitsIntegrationTest extends BaseIntegrationTest {
   void oneSocketTooManyClosesTheOldest() throws Exception {
     List<Connection> connections = new ArrayList<>();
     for (int i = 0; i <= PokerWebSocketHandler.MAX_CONNECTIONS_PER_USER; i++) {
-      connections.add(connect("http://localhost:" + serverPort));
+      Connection connection = connect("http://localhost:" + serverPort);
+      awaitRegistered(connection);
+      connections.add(connection);
     }
 
     assertThat(connections.getFirst().closed.get(5, TimeUnit.SECONDS).getCode())
@@ -117,6 +119,16 @@ class WebSocketLimitsIntegrationTest extends BaseIntegrationTest {
 
     assertThatThrownBy(() -> connection.closed.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
     assertThat(connection.session.isOpen()).isTrue();
+  }
+
+  /**
+   * A client is connected as soon as the handshake is done, which can be before the server has registered the socket.
+   * Sockets opened right after each other could then be registered in another order. The server reads a socket's
+   * messages only after registering it, so an answer, here to a command it cannot read, means it has.
+   */
+  private static void awaitRegistered(Connection connection) throws Exception {
+    connection.session.sendMessage(new TextMessage("{}"));
+    connection.commandRefused.get(5, TimeUnit.SECONDS);
   }
 
   private static void sendUntilClosed(Connection connection, int max) {
@@ -146,7 +158,15 @@ class WebSocketLimitsIntegrationTest extends BaseIntegrationTest {
 
   private static class Connection extends TextWebSocketHandler {
     final CompletableFuture<CloseStatus> closed = new CompletableFuture<>();
+    final CompletableFuture<Void> commandRefused = new CompletableFuture<>();
     WebSocketSession session;
+
+    @Override
+    protected void handleTextMessage(WebSocketSession session, TextMessage message) {
+      if (message.getPayload().contains("The command could not be read.")) {
+        commandRefused.complete(null);
+      }
+    }
 
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {

@@ -2,7 +2,7 @@
 
 How we plan to host the server for a small beta test: one DigitalOcean machine, reachable only through Cloudflare.
 
-**Status: planned.** None of this exists yet. Prices, plan limits and dashboard steps were checked against the providers' documentation on 2026-12-13.
+**Status: Phase 2 is written; the rest is planned.** Nothing is deployed yet. Prices, plan limits and dashboard steps were checked against the providers' documentation on 2026-12-13.
 
 > This repository is public. Passcodes, tokens, keys, Terraform state, and testers' email addresses never go in it. This document uses `example.com` for our domain.
 
@@ -99,16 +99,26 @@ Turn on two-factor sign-in for both accounts, and keep every token below in a pa
 |---|---|
 | `Dockerfile` | Runs the Spring Boot jar on a Java 25 runtime, as a non-root user |
 | `deploy/compose.yml` | The three services below |
-| `.github/workflows/` | Run the tests on pull requests; on `main`, build the image and push it to GHCR tagged with the commit |
+| `deploy/compose.local.yml`, `deploy/local.env` | Run the same stack on a Mac without the tunnel, with public throwaway settings |
+| `.github/workflows/ci.yml` | Run the tests on pull requests; on `main`, build the image and push it to GHCR tagged with the commit |
 
 Compose requirements:
 
 - **Two networks.** `edge` holds `cloudflared` and `app`; `data` is internal and holds `app` and `mongo`. No service publishes a port.
 - **Clean stops.** The app gets SIGTERM directly and has a 30-second grace period, because it saves every game as it stops (see "Restarts and quiet connections" in [design-decisions.md](design-decisions.md)).
-- **Pinned versions.** Never `mongo:latest`: MongoDB must be upgraded one major version at a time, so an unplanned jump can leave it unable to start.
+- **Pinned versions.** Never `mongo:latest`: MongoDB must be upgraded one major version at a time, so an unplanned jump can leave it unable to start. Development (`docker-compose.yml`) and the integration tests (`BaseIntegrationTest`) use the same version; change all three together.
 - **Memory limits.** 2 GB has to hold Java, MongoDB and the system. Start at about 900 MB for the app and 600 MB for Mongo (with a 0.25 GB cache), then adjust to what we measure.
 - **Log rotation**, so logs cannot fill the disk.
 - **Restart automatically** after a crash or reboot.
+
+To run the stack on a Mac, at `http://localhost:8081`:
+
+```bash
+./gradlew :poker-server:bootJar
+docker compose --env-file deploy/local.env -f deploy/compose.yml -f deploy/compose.local.yml up --build
+```
+
+**After the first image is pushed,** check the package's visibility on GitHub (**Packages**, `home-poker`, **Package settings**). It must be public, or the Droplet cannot pull it without signing in.
 
 **Check:** the whole stack, except the tunnel, runs on a Mac; a game survives `docker compose restart app`; and Mongo cannot be reached from outside its network.
 
@@ -186,7 +196,7 @@ In `/opt/poker/.env`, owned by root and readable only by root (`chmod 600`). Com
 | `POKER_SECURITY_JWTVERIFICATIONKEY` | app | `openssl rand -base64 32`. Without it, every deploy signs everyone out mid-game |
 | `SPRING_MONGODB_URI` | app | `mongodb://mongo:27017/homepoker` |
 | `TUNNEL_TOKEN` | cloudflared | From Terraform. Whoever has it can run our tunnel |
-| `IMAGE_TAG` | (Compose) | The commit to run |
+| `IMAGE_TAG` | (Compose) | The commit to run, as the full 40-character hash |
 
 - `SPRING_PROFILES_ACTIVE` must **not** be set. The `local` profile uses public passwords.
 - `POKER_RECORDING_RETENTION` is optional (default `90d`).

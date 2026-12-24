@@ -1,0 +1,4 @@
+# The image needs only the server jar.
+*
+!poker-server/build/libs/*.jar
+poker-server/build/libs/*-plain.jar
