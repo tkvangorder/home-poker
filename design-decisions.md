@@ -221,7 +221,7 @@ How the client is put together, file by file, is in [`poker-client-react/README.
 ### State and rendering
 
 - **State is one pure reducer**, `reduce(state, event) → { state, commands }` (`game/reducer.ts`). It never touches the socket: it returns the commands it wants sent, which keeps it testable without a connection.
-- **The DOM is the source of truth for layout and accessibility.** Seats, cards, chips and controls are ordinary elements. The 3D scene (`TableScene.tsx`, React Three Fiber) reads the DOM cards' positions and draws over them; if WebGL is not available, or the scene fails, the CSS cards are shown instead.
+- **The DOM is the source of truth for layout and accessibility.** Seats, cards, chips and controls are ordinary elements. The 3D scene (`TableScene.tsx`, React Three Fiber) reads the DOM cards' positions and draws over them; if WebGL is not available, or the scene fails, the CSS cards are shown instead. The camera button then restarts the 3D view in place, without a reload.
   - Anything that changes the layout under the 3D cards must not move the board without the scene knowing. That is why the winner announcement grows with a transform, not a larger font.
 - **Seats are rotated so the player sits at the bottom.** Tables of 4, 6 and 9 seats use fixed places around the rail.
 - **Card privacy in the view:** the local user's cards are always face up to them; everyone else's follow `showCard`. Folded hands leave the table, except the local user's own (dimmed) and any whose owner showed a card.

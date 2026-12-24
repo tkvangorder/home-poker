@@ -71,6 +71,14 @@ serves `/media/**` and `/assets/**` without a login, so a new static file belong
 anywhere else it would need an entry in `WebSecurityConfiguration`. Client routes (`/`,
 `/game/{id}`) must be listed in `SpaForwardingController`.
 
+### Outdoor masks
+
+Each room's image has a mask beside it, `public/media/<image>-outside.png`, named by `outside` in
+`src/table/themes.json`. It is the same size as the image: opaque where the outdoors shows, and
+transparent over the room, window frames, and whatever stands in front of the view. To keep an
+effect outside the windows, add it to the `.environment.rain` rule in `src/styles/studio.css`
+that sets `mask-image: var(--outside)`. If a room's image changes, its mask must be redrawn to match.
+
 ## Privacy
 
 The client only shows what the server sends. The server strips other players' hole cards and

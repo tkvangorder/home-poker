@@ -608,7 +608,11 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
               <Icon name="back" />
               <span>Leave</span>
             </button>
-            {!flat && (
+            {flat ? (
+              <button aria-label="Restart 3D view" title="3D view stopped. Click to restart it" onClick={() => setFlat(false)}>
+                <Icon name="camera" />
+              </button>
+            ) : (
               <button
                 aria-label="Overhead view"
                 title="Switch camera"

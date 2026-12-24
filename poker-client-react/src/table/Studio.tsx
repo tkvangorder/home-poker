@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import catalog from './themes.json'
 import type { Shape } from './furniture'
 
@@ -31,6 +31,8 @@ export type ThemeId = keyof typeof catalog.rooms
 export interface Theme {
   name: string
   image: string
+  /** Same size as the image: opaque where the outdoors shows, transparent over the room. */
+  outside: string
   sound: string
   description: string
   effect: string
@@ -409,7 +411,12 @@ export function Environment({ look }: { look: Look }) {
           filter: 'brightness(' + (0.36 + look.brightness * 0.009) + ')',
         }}
       />
-      {look.effects && <div className={'environment ' + theme.effect} />}
+      {look.effects && (
+        <div
+          className={'environment ' + theme.effect}
+          style={{ '--outside': 'url(' + theme.outside + ')' } as CSSProperties}
+        />
+      )}
     </div>
   )
 }

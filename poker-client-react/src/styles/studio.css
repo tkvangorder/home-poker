@@ -66,9 +66,12 @@
     opacity: 0.85;
   }
 }
+/* Effects that happen outdoors: seen through the windows only. The mask is drawn over the
+   room's image, so it must always have the same size and position as .scenery. */
 .environment.rain {
-  background: linear-gradient(transparent, #aae1ff70, transparent) 10px 20px/1px 34px no-repeat;
-  mask-image: linear-gradient(black, transparent 50%);
+  mask-image: var(--outside);
+  mask-size: 100% 100%;
+  mask-position: center;
   overflow: hidden;
 }
 .environment.rain:after {
@@ -565,11 +568,20 @@
   .scenery {
     background-size: cover;
   }
+  .environment {
+    mask-size: cover;
+  }
   [data-room='lodge'] .scenery {
     background-position: 3% center;
   }
+  [data-room='lodge'] .environment {
+    mask-position: 3% center;
+  }
   [data-room='ocean'] .scenery {
     background-position: 20% center;
+  }
+  [data-room='ocean'] .environment {
+    mask-position: 20% center;
   }
 }
 @media (max-width: 360px) {
