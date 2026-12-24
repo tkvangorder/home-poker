@@ -1,0 +1,16 @@
+# Copy to terraform.tfvars, which is ignored by git. Keep a copy in the password manager.
+domain                = "example.com"
+cloudflare_account_id = "00000000000000000000000000000000"
+cloudflare_zone_id    = "00000000000000000000000000000000"
+
+# The team name chosen in Zero Trust: the first part of TEAM.cloudflareaccess.com.
+access_team_name = "example-team"
+
+# Everyone who may reach the site. At first, only you.
+allowed_emails = ["you@example.com"]
+
+# The region closest to most players, for example nyc3, sfo3 or tor1.
+region = "nyc3"
+
+# Your home address: curl -4 https://icanhazip.com
+ssh_allowed_ips = ["203.0.113.7/32"]

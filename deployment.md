@@ -2,7 +2,7 @@
 
 How we plan to host the server for a small beta test: one DigitalOcean machine, reachable only through Cloudflare.
 
-**Status: Phase 2 is written; the rest is planned.** Nothing is deployed yet. Prices, plan limits and dashboard steps were checked against the providers' documentation on 2026-12-13.
+**Status: Phases 2 and 3 are written, and the first-boot script of Phase 4; the backup job is not.** Nothing is deployed yet. Prices, plan limits and dashboard steps were checked against the providers' documentation on 2026-12-13.
 
 > This repository is public. Passcodes, tokens, keys, Terraform state, and testers' email addresses never go in it. This document uses `example.com` for our domain.
 
@@ -126,6 +126,8 @@ docker compose --env-file deploy/local.env -f deploy/compose.yml -f deploy/compo
 
 ## Phase 3: Infrastructure (Terraform, in `infra/`)
 
+Terraform runs on our own computer, never on the Droplet or in GitHub Actions.
+
 ### Cloudflare
 
 | Resource | Setting |
@@ -140,7 +142,7 @@ docker compose --env-file deploy/local.env -f deploy/compose.yml -f deploy/compo
 | Zone setting | Always use HTTPS |
 | R2 bucket | `home-poker-backups`: private, objects deleted after 30 days, and locked for the first 14 so that someone who broke into the server could not erase recent ones |
 
-- **Order matters:** the Access application must exist before the tunnel route. Until it does, the route is open to everyone.
+- **Order matters:** the Access application must exist before the tunnel route. Until it does, the route is open to everyone. Terraform takes care of this, and adds the DNS record last.
 - **Protect with Access** makes `cloudflared` check the sign-in again, so a mistake in the Access settings does not expose the app.
 - The free plan allows one rate-limit rule, which can match only on the path and uses a fixed 10-second window. The app has its own, stricter login limits behind it.
 
@@ -156,24 +158,52 @@ If your home IP address changes, update the Terraform variable and apply again.
 
 ### State and variables
 
-- State is stored in the private R2 bucket. It contains the tunnel token and the testers' emails, so treat it as a secret.
-- Values come from `infra/terraform.tfvars`, which is ignored by git. We commit a `terraform.tfvars.example` with placeholders.
-- `.gitignore` must cover `*.tfvars`, `*.tfstate*`, `.terraform/` and `.env` **before** the first Terraform file is added.
+- State is stored in the private R2 bucket, named in `infra/backend.hcl` (also ignored by git). It contains the tunnel token and the testers' emails, so treat it as a secret.
+- Values come from `infra/terraform.tfvars`, which is ignored by git. We commit a `terraform.tfvars.example` with placeholders. Keep a copy of the real one in the password manager.
+- Tokens are never written to a file. Terraform reads them from the environment.
+- `.terraform.lock.hcl` **is** committed. It pins the providers' versions and checksums.
+
+### Running Terraform
+
+Install Terraform (`brew install hashicorp/tap/terraform`). The first time, fill in the two settings files:
+
+```bash
+cd infra
+cp backend.hcl.example backend.hcl
+cp terraform.tfvars.example terraform.tfvars
+```
+
+Then, in each new terminal, set the tokens from Phase 1. Typed this way, they stay out of the shell's history:
+
+```bash
+read -rs "CLOUDFLARE_API_TOKEN?Cloudflare API token: "; export CLOUDFLARE_API_TOKEN
+read -rs "DIGITALOCEAN_TOKEN?DigitalOcean token: "; export DIGITALOCEAN_TOKEN
+read -rs "AWS_ACCESS_KEY_ID?R2 state token, access key ID: "; export AWS_ACCESS_KEY_ID
+read -rs "AWS_SECRET_ACCESS_KEY?R2 state token, secret access key: "; export AWS_SECRET_ACCESS_KEY
+
+terraform init -backend-config=backend.hcl   # the first time, and after changing versions
+terraform plan                               # shows what would change, and changes nothing
+terraform apply                              # shows the same, then asks
+```
+
+`terraform output ssh` prints how to log in, and `terraform output -raw tunnel_token` prints the value for `TUNNEL_TOKEN`.
 
 ---
 
 ## Phase 4: The machine
 
-### First boot (cloud-init, run by Terraform)
+### First boot (`infra/first-boot.sh`, run once by cloud-init)
 
 1. Turn off SSH password login.
-2. Install Docker and the Compose plugin.
-3. Turn on automatic security updates.
+2. Install Docker and the Compose plugin from Ubuntu's own packages, so that security updates cover them too.
+3. Turn on automatic security updates. They never reboot the machine, as that would interrupt a game.
 4. Add a 2 GB swap file as a cushion.
 5. Mount the volume at `/mnt/poker-data` and add it to `/etc/fstab`, so it returns after a reboot.
-6. Create `/opt/poker` and the nightly backup timer.
+6. Create `/opt/poker`. (The nightly backup timer comes with the backup job.)
 
 The first-boot script contains **no secrets**, because any program on the Droplet can read it back.
+
+Changing the script does not affect a running Droplet. It takes effect when the machine is rebuilt (see "Running it").
 
 ### Storage
 
@@ -183,7 +213,7 @@ The first-boot script contains **no secrets**, because any program on the Drople
 | `/opt/poker/compose.yml` | Droplet | Copied from this repository | Copy it again |
 | `/opt/poker/.env` | Droplet | Secrets | Restore from the password manager |
 
-**If the volume is not mounted, Mongo must not start.** Docker would otherwise create an empty folder in its place and the app would come up with no users or games. Compose prevents this with `create_host_path: false` on the `mongo` subfolder, which exists only on the volume.
+**If the volume is not mounted, Mongo must not start.** Docker would otherwise create an empty folder in its place and the app would come up with no users or games. Compose prevents this with `create_host_path: false` on the `mongo` subfolder, which exists only on the volume. Docker itself also waits for the volume, and does not start without it.
 
 ### Environment variables
 
@@ -231,7 +261,8 @@ A tester signs in twice the first time: an emailed PIN for Cloudflare, then an a
 | **Add a tester** | Add the email to the Terraform variables and apply. |
 | **Remove a tester** | Remove the email, apply, and revoke their session in Zero Trust. Restart the app to drop a game they still have open. |
 | **Change the JWT key or passcode** | Edit `.env`, then `docker compose up -d`. A new JWT key signs everyone out. |
-| **Rebuild the machine** | Stop the app, `terraform apply` with the Droplet replaced, restore `.env`, start. The volume keeps the data. |
+| **Rebuild the machine** | `docker compose down`, then `terraform apply -replace=digitalocean_droplet.poker`. Copy `compose.yml`, restore `.env`, start. The volume keeps the data. |
+| **Finish security updates** | If `/var/run/reboot-required` exists, `reboot` when nobody is playing. |
 | **Emergency stop** | `docker compose stop cloudflared`. The site is unreachable at once. |
 
 ### Backups
