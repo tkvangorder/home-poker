@@ -1,0 +1,27 @@
+# Runs the deployed stack on a development machine, without the tunnel. From the repository root:
+#   ./gradlew :poker-server:bootJar
+#   docker compose --env-file deploy/local.env -f deploy/compose.yml -f deploy/compose.local.yml up --build
+# Then open http://localhost:8081. Add "down -v" instead of "up --build" to remove it and its data.
+name: poker-local
+
+services:
+  cloudflared:
+    # Not started unless asked for by name.
+    profiles: [tunnel]
+
+  app:
+    image: home-poker:local
+    build: ..
+    ports:
+      # 8081, so it can run next to bootRun.
+      - "127.0.0.1:8081:8080"
+
+  mongo:
+    # Replaces the folder on the Droplet's volume.
+    volumes:
+      - type: volume
+        source: mongo
+        target: /data/db
+
+volumes:
+  mongo:
