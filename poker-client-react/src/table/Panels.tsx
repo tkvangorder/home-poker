@@ -323,7 +323,7 @@ export function HelpPanel({ close }: { close: () => void }) {
         After the hand you can tap your cards to show them. The smile beside your name sends an emote, or throws
         something at another player. Press Escape to cancel a throw.
       </p>
-      <p>The camera button switches between the angled and overhead views. Customize table, under the gear, restyles the room for you only.</p>
+      <p>The camera button switches between the angled and overhead views, and restarts the 3D view if it stops. Customize table, under the gear, restyles the room for you only.</p>
     </Drawer>
   )
 }

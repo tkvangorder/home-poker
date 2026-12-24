@@ -353,7 +353,12 @@ export const TableScene = React.memo(function TableScene({
         frameloop="demand"
         gl={{ antialias: true, alpha: true }}
         flat
-        onCreated={({ gl }) => gl.domElement.addEventListener('webglcontextlost', failed, { once: true })}
+        onCreated={({ gl }) => {
+          // A canvas that was already replaced also loses its context: React Three Fiber
+          // drops it on purpose shortly after unmounting. Only the one on screen counts.
+          const canvas = gl.domElement
+          canvas.addEventListener('webglcontextlost', () => canvas.isConnected && failed(), { once: true })
+        }}
       >
         <Scene {...props} />
       </Canvas>
