@@ -20,7 +20,7 @@ resource "digitalocean_droplet" "poker" {
   name              = "home-poker"
   region            = var.region
   image             = "ubuntu-24-04-x64"
-  size              = "s-1vcpu-2gb"
+  size              = "s-1vcpu-2gb-intel"
   ssh_keys          = [digitalocean_ssh_key.poker.id]
   volume_ids        = [digitalocean_volume.data.id]
   graceful_shutdown = true
