@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { getGame, isAdmin } from '../api/rest'
-import type { CashGameDetails, GameEvent, Session } from '../api/types'
+import type { CashGameDetails, GameEvent, PlayerContact, Session } from '../api/types'
 import { buyInPrompt, shouldGiveUpSeat } from '../game/buyIn'
 import { cardIndex, handName, isKnown, sameCard } from '../game/cards'
 import { formatAmount, formatMoney } from '../game/money'
@@ -733,6 +733,7 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
                 money={money}
                 cards={holeCards[position]?.map(withMotion)}
                 picture={seats[position] ? pictures[seats[position].userId] : undefined}
+                contact={seats[position] ? game.contacts[seats[position].userId] : undefined}
                 winner={!!seats[position] && winners.has(seats[position].userId) && handOver}
                 reactions={reactions}
                 reactionsOn={reactionsOn}
@@ -857,6 +858,7 @@ function Seat({
   money,
   cards,
   picture,
+  contact,
   winner,
   reactions,
   reactionsOn,
@@ -874,6 +876,8 @@ function Seat({
   money: (cents: number) => string
   cards: CardView[] | undefined
   picture: string | undefined
+  /** Email and phone, which the server sends only to an admin. */
+  contact: PlayerContact | undefined
   winner: boolean
   reactions: ReturnType<typeof useReactions>
   reactionsOn: boolean
@@ -882,6 +886,7 @@ function Seat({
   openSeat?: () => void
   wake: () => void
 }) {
+  const detailsId = useId()
   const spot = 'seat ' + slot
   if (!seat)
     return (
@@ -936,7 +941,7 @@ function Seat({
     .filter(Boolean)
     .join(', ')
   return (
-    <div data-player={seat.userId} data-position={slot} className={spot + ' ' + status} title={describe}>
+    <div data-player={seat.userId} data-position={slot} className={spot + ' ' + status} role="group" aria-label={describe}>
       {cards && cards.length > 0 && (
         <Cards
           cards={cards}
@@ -961,13 +966,40 @@ function Seat({
           <i className="blind">{blind}</i>
         ) : null}
       </div>
-      <div className="plate">
-        <b>
-          {seat.name}
-          {!seat.connected && <span className="offline" title="Disconnected" />}
-        </b>
-        <span>{seat.status === 'ALL_IN' && seat.chipCount === 0 ? 'All in' : money(seat.chipCount)}</span>
-        {badge && <div className={'badge badge-' + badge.split(' ')[0].toLowerCase()}>{badge}</div>}
+      <div className="pill">
+        <div className="plate" tabIndex={0} aria-describedby={detailsId}>
+          <b>
+            {seat.name}
+            {!seat.connected && <span className="offline" title="Disconnected" />}
+          </b>
+          <span>{seat.status === 'ALL_IN' && seat.chipCount === 0 ? 'All in' : money(seat.chipCount)}</span>
+          {badge && <div className={'badge badge-' + badge.split(' ')[0].toLowerCase()}>{badge}</div>}
+        </div>
+        <div className="playerDetails" id={detailsId} role="tooltip">
+          <strong>{seat.name}</strong>
+          <dl>
+            {seat.realName && (
+              <>
+                <dt>Name</dt>
+                <dd>{seat.realName}</dd>
+              </>
+            )}
+            <dt>Login ID</dt>
+            <dd>{seat.userId}</dd>
+            {contact?.email && (
+              <>
+                <dt>Email</dt>
+                <dd>{contact.email}</dd>
+              </>
+            )}
+            {contact?.phone && (
+              <>
+                <dt>Phone</dt>
+                <dd>{contact.phone}</dd>
+              </>
+            )}
+          </dl>
+        </div>
       </div>
       {seat.handDescription && <div className="handName">{seat.handDescription}</div>}
       {own ? (

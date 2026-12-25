@@ -34,6 +34,7 @@ This document was distilled from the original per-feature specs and plans (remov
 - **`PlayerDisconnected` / `PlayerReconnected`** (GameEvent).
   - A user may have several sockets, so `GameManager.activeListenerCounts` ref-counts listeners per user. Events fire only on 1→0 and 0→1 transitions.
   - Connect/disconnect is submitted as the internal commands `PlayerConnectedCommand` / `PlayerDisconnectedCommand` on the MPSC queue, so presence changes are serialized with player actions.
+  - **Each connection refreshes the game's copy of the user** (`Player.user`), which is otherwise the profile as it was when they joined. The WebSocket handshake has just loaded the user, so the game loop does no database read. A profile change therefore shows in a game once that player reconnects or reloads the page; clients fetch a new game snapshot on `PlayerReconnected`.
 
 ### Disconnect grace-period eviction
 
@@ -150,6 +151,7 @@ A forensic, god-view recording of every event, for admins to review hands.
 - **Profiles:** a user changes their own; an admin changes anyone's. The user ID in the path decides both who is checked and who is changed.
 - **Games:** the owner or an admin may update or delete one (`CashGameService.requireOwnerOrAdmin()`). An update never changes the owner.
 - **Contact details stay private.** Other players see a user's ID, name and alias. Email, phone and roles are dropped by a Jackson annotation on `Player.user` and `CashGameDetails.owner` rather than by each caller, so every snapshot and response that carries a player is covered, including future ones.
+  - An admin sees players' email and phone at the table. The server decides: `GameSnapshot.contacts` is filled in only when the user who asked is an admin, and is absent for everyone else. The event recorder drops it, so recordings hold no contact details.
   - MongoDB mapping does not use Jackson, so stored games are unaffected. Event recordings do, so they leave contact details out too.
 - **Hole cards are never logged**, at any level or under any profile. The game loop's debug log (on only in the `local` profile) says which event was sent, not what was in it, since a showdown result or a hand description gives cards away too. `SeatCard.toString()` hides its card, so a seat or table in a log line or an error message cannot leak one either. To see a hand's cards, use the admin replay.
 - **Nor are contact details.** `User.toString()` leaves out the password hash, email and phone.

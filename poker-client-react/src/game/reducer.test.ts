@@ -18,7 +18,7 @@ function run(events: GameEvent[], state: GameState = initialState(GAME)) {
 
 function player(id: string, chips: number, tableId: string | null = TABLE): Player {
   return {
-    user: { id, alias: id.toUpperCase() },
+    user: { id, alias: id.toUpperCase(), name: id + ' smith' },
     status: 'ACTIVE',
     chipCount: chips,
     buyInTotal: chips,
@@ -137,6 +137,45 @@ describe('snapshots', () => {
   })
 })
 
+describe('player names', () => {
+  it('shows the table name and keeps the real name beside it', () => {
+    const alice = player('alice', 1000)
+    const { state } = run([snapshot([alice]), tableSnapshot([seat(alice)])])
+    expect(seatViews(state, state.tables[TABLE])[1]).toMatchObject({ userId: 'alice', name: 'ALICE', realName: 'alice smith' })
+  })
+
+  it('keeps contact details only when the server sends them', () => {
+    const plain = snapshot([player('alice', 1000)])
+    const contacts = { alice: { email: 'alice@example.com', phone: '555' } }
+    const admin = run([{ ...plain, contacts } as GameEvent]).state
+    expect(admin.contacts).toEqual(contacts)
+    expect(run([plain], admin).state.contacts).toEqual({})
+  })
+
+  it('picks up a changed table name when a player reconnects', () => {
+    const start = run([snapshot([player('alice', 1000)], 10)]).state
+    const { state, commands } = run(
+      [{ eventType: 'player-reconnected', timestamp: ts, gameId: GAME, sequenceNumber: 11, userId: 'alice' }],
+      start
+    )
+    expect(commands).toContainEqual({ commandId: 'get-game-state', gameId: GAME })
+    const renamed = player('alice', 1000)
+    renamed.user.alias = 'Ace'
+    expect(run([snapshot([renamed], 11)], state).state.players.alice.name).toBe('Ace')
+  })
+
+  it('asks who a player is when they join after the snapshot', () => {
+    const { state, commands } = run([
+      snapshot([player('alice', 1000)], 10),
+      { eventType: 'player-joined', timestamp: ts, gameId: GAME, sequenceNumber: 11, userId: 'bob' },
+    ])
+    expect(commands).toContainEqual({ commandId: 'get-game-state', gameId: GAME })
+    const named = run([snapshot([player('alice', 1000), player('bob', 0, null)], 11)], state).state
+    expect(named.players.bob).toMatchObject({ name: 'BOB', realName: 'bob smith' })
+    expect(named.log.at(-1)?.text).toBe('BOB joined the game')
+  })
+})
+
 describe('the log', () => {
   it('names players whose join arrived before the snapshot, and leaves chat alone', () => {
     const { state } = run([
@@ -160,11 +199,11 @@ describe('sequence numbers', () => {
     const start = run([snapshot([player('alice', 1000)], 10)]).state
     const after = run([{ eventType: 'player-joined', timestamp: ts, gameId: GAME, sequenceNumber: 11, userId: 'bob' }], start).state
     // A snapshot stamped earlier than events the client already holds must not cause a gap later.
-    const { state, commands } = run(
+    const { state } = run(
       [snapshot([player('alice', 1000), player('bob', 0, null)], 10), { eventType: 'player-joined', timestamp: ts, gameId: GAME, sequenceNumber: 12, userId: 'carol' }],
       after
     )
-    expect(commands.filter((c) => c.commandId === 'get-game-state')).toEqual([])
+    expect(state.streams.resyncGame).toBe(false)
     expect(state.streams.game).toBe(12)
   })
 

@@ -158,37 +158,73 @@ export function StandingsPanel({
   close: () => void
 }) {
   const players = Object.values(game.players).sort((a, b) => b.chipCount - a.chipCount)
+  // The server sends contact details only to an admin, who gets a wider list with a column for each.
+  const admin = Object.keys(game.contacts).length > 0
   return (
     <Drawer title="Standings" close={close}>
       {players.length === 0 && <p>Nobody has joined yet.</p>}
-      {players.map((p) => {
-        const net = p.chipCount - p.buyInTotal
-        const notes = [
-          p.userId === me ? 'You' : '',
-          p.tableId == null ? 'Not seated' : '',
-          p.away ? 'Away' : '',
-          p.connected ? '' : 'Disconnected',
-          p.buyInTotal ? 'In for ' + formatMoney(p.buyInTotal) : '',
-        ].filter(Boolean)
-        return (
-          <div className="standing" key={p.userId}>
-            <Avatar userId={p.userId} name={p.name} picture={pictures[p.userId]} />
-            <div className="grow">
-              <b>{p.name}</b>
-              <label>{notes.join(' · ')}</label>
-            </div>
-            <div className="numbers">
-              <strong>{formatMoney(p.chipCount)}</strong>
-              {p.buyInTotal > 0 && (
-                <span className={net > 0 ? 'up' : net < 0 ? 'down' : ''}>
-                  {net > 0 ? '+' : ''}
-                  {formatMoney(net)}
-                </span>
-              )}
-            </div>
+      <div className={'standings' + (admin ? ' withContacts' : '')}>
+        {admin && players.length > 0 && (
+          <div className="standing heading" aria-hidden="true">
+            <span className="grow">Player</span>
+            <span>Name</span>
+            <span>Email</span>
+            <span>Phone</span>
+            <span className="boughtIn">Bought in</span>
+            <span className="numbers">Chips</span>
           </div>
-        )
-      })}
+        )}
+        {players.map((p) => {
+          const net = p.chipCount - p.buyInTotal
+          const contact = game.contacts[p.userId]
+          const notes = [
+            p.userId === me ? 'You' : '',
+            p.tableId == null ? 'Not seated' : '',
+            p.away ? 'Away' : '',
+            p.connected ? '' : 'Disconnected',
+          ].filter(Boolean)
+          const detail = (className: string, value: string | null | undefined) => (
+            <span className={'detail ' + className} title={value || undefined}>
+              {value || '–'}
+            </span>
+          )
+          return (
+            <div className="standing" key={p.userId}>
+              <Avatar userId={p.userId} name={p.name} picture={pictures[p.userId]} />
+              <div className="grow">
+                <b>{p.name}</b>
+                {!admin && p.realName && p.realName !== p.name && <span className="realName">{p.realName}</span>}
+                <label>
+                  {notes.join(' · ')}
+                  {/* An admin's wide list has a column for this instead. */}
+                  {p.buyInTotal > 0 && (
+                    <span className="boughtInNote">
+                      {notes.length > 0 && ' · '}Bought in {formatMoney(p.buyInTotal)}
+                    </span>
+                  )}
+                </label>
+              </div>
+              {admin && (
+                <>
+                  {detail('fullName', p.realName)}
+                  {detail('email', contact?.email)}
+                  {detail('phone', contact?.phone)}
+                  {detail('boughtIn', formatMoney(p.buyInTotal))}
+                </>
+              )}
+              <div className="numbers">
+                <strong>{formatMoney(p.chipCount)}</strong>
+                {p.buyInTotal > 0 && (
+                  <span className={net > 0 ? 'up' : net < 0 ? 'down' : ''}>
+                    {net > 0 ? '+' : ''}
+                    {formatMoney(net)}
+                  </span>
+                )}
+              </div>
+            </div>
+          )
+        })}
+      </div>
     </Drawer>
   )
 }

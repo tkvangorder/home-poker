@@ -3,6 +3,7 @@ package org.homepoker.game;
 import org.homepoker.model.event.PokerEvent;
 import org.homepoker.model.event.game.PlayerDisconnected;
 import org.homepoker.model.event.game.PlayerReconnected;
+import org.homepoker.model.game.Player;
 import org.homepoker.model.user.User;
 import org.homepoker.test.GameManagerTestFixture;
 import org.junit.jupiter.api.Test;
@@ -84,6 +85,35 @@ class PlayerConnectionEventsTest {
     assertThat(afterReconnect)
         .as("no PlayerDisconnected expected on the reconnect step")
         .noneMatch(PlayerDisconnected.class::isInstance);
+  }
+
+  @Test
+  void reconnectingRefreshesTheGamesCopyOfTheUser() {
+    GameManagerTestFixture fixture = GameManagerTestFixture.singleTableMidHand();
+    User before = fixture.player1();
+    User changed = before.withAlias("New Alias").withPhone("555-999-0000");
+    Player player = fixture.manager().getGame().players().get(before.id());
+    int chips = player.chipCount();
+
+    fixture.manager().addGameListener(new UserGameListener(changed) {
+      @Override
+      public void onEvent(PokerEvent event) {
+      }
+
+      @Override
+      public boolean acceptsEvent(PokerEvent event) {
+        return false;
+      }
+    });
+    fixture.tick();
+
+    assertThat(player.user()).isEqualTo(changed);
+    assertThat(player.chipCount()).isEqualTo(chips);
+    assertThat(fixture.manager().getGame().tables().get(fixture.tableId()).seats())
+        .as("the seat shows the new name too")
+        .filteredOn(seat -> seat.player() != null && seat.player().userId().equals(before.id()))
+        .singleElement()
+        .satisfies(seat -> assertThat(seat.player().user().alias()).isEqualTo("New Alias"));
   }
 
   @Test

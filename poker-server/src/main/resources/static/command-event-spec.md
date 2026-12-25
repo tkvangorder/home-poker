@@ -666,6 +666,8 @@ A player's WebSocket listener came back after a previous `PlayerDisconnected`. E
 
 **eventType:** `player-reconnected`
 
+When a player connects, the server refreshes the game's copy of their profile (name, alias, contact details). The event does not carry the changes: send `GetGameState` to pick them up.
+
 ---
 
 #### AdminViewingReplay
@@ -1087,6 +1089,9 @@ A snapshot of the current game state, sent in response to a `GetGameState` comma
 | `tableIds`         | List\<String>       | IDs of all tables in the game                                                  |
 | `gameStreamSeq`    | long                | Most recently assigned game-stream sequence number. Resume from this value: the next broadcast `GameEvent` (non-`TableEvent`) will be `gameStreamSeq + 1`. |
 | `tableStreamSeqs`  | Map<String, long>   | `tableId → most recently assigned per-table sequence number`. The next broadcast `TableEvent` for a given table will be `tableStreamSeqs[tableId] + 1`. |
+| `contacts`         | Map<String, PlayerContact> | **Admins only.** `userId → { email, phone }` for every player in the game. The field is absent when the requesting user is not an admin. |
+
+**PlayerContact fields:** `email` (String, nullable), `phone` (String, nullable).
 
 **eventType:** `game-snapshot`
 

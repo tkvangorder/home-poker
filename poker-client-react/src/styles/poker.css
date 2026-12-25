@@ -426,3 +426,55 @@ button.danger { color: #fff; background: #a3302b; border-color: #ff9f8a; }
 }
 .waitingNote.showReminder svg { width: 18px; height: 18px; flex: none; }
 @media (prefers-reduced-motion: reduce) { .waitingNote.showReminder { animation: none; } }
+
+/* ---------- who a player is: real name in the standings, details on rolling over a pill ---------- */
+.standing .realName { display: block; font-size: 13px; color: #c9c0cf; overflow-wrap: anywhere; }
+/* For an admin: a wide list, one column per detail, lined up from row to row by the shared grid. */
+.drawer:has(.withContacts) { width: min(94%, 940px); }
+.withContacts { display: grid; grid-template-columns: auto minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.5fr) auto auto auto; column-gap: 14px; }
+.withContacts .standing { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.withContacts .detail { font-size: 13px; color: #e1d5ca; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.withContacts .heading { border-top: 0; padding: 0 0 6px; font-size: 12px; color: #8f8693; }
+.withContacts .heading .grow { grid-column: 1 / 3; }
+.withContacts label { font-size: 13px; }
+.withContacts .boughtIn { text-align: right; }
+.withContacts .boughtInNote { display: none; }
+/* No room for columns: table name and real name, then the status, then email and phone. */
+@media (max-width: 900px) {
+  .withContacts { display: block; }
+  .withContacts .heading, .withContacts .boughtIn { display: none; }
+  .withContacts .boughtInNote { display: inline; }
+  .withContacts .standing {
+    grid-template: 'avatar table name numbers' 'avatar status status numbers' 'avatar email email phone' / auto fit-content(150px) minmax(0, 1fr) auto;
+    gap: 1px 8px; align-items: baseline;
+  }
+  .withContacts .grow { display: contents; }
+  .withContacts b { grid-area: table; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .withContacts label { grid-area: status; font-size: 12px; }
+  .withContacts .avatar { grid-area: avatar; align-self: start; margin-top: 3px; }
+  .withContacts .detail { font-size: 12px; }
+  /* There is no hovering to read the rest of a long name or address, so they wrap. */
+  .withContacts .fullName { grid-area: name; white-space: normal; }
+  .withContacts .email { grid-area: email; white-space: normal; overflow-wrap: anywhere; }
+  .withContacts .phone { grid-area: phone; text-align: right; }
+  .withContacts .numbers { grid-area: numbers; align-self: start; }
+}
+.pill { position: relative; }
+.playerDetails {
+  position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: 320px; padding: 9px 13px; border-radius: 12px; text-align: left;
+  font: 13px/1.4 system-ui; color: #fff4dc; background: #15141b; border: 1px solid #cca269; box-shadow: 0 6px 20px #000a;
+  visibility: hidden; opacity: 0; transition: opacity .12s; pointer-events: none;
+}
+/* Seats at the sides open towards the middle, so the popup stays on screen. */
+.s1 .playerDetails, .s2 .playerDetails, .s3 .playerDetails, .s4 .playerDetails { left: 0; transform: none; }
+.s5 .playerDetails, .s6 .playerDetails, .s7 .playerDetails, .s8 .playerDetails { left: auto; right: 0; transform: none; }
+/* No room above the top seats. */
+.s4 .playerDetails, .s5 .playerDetails { bottom: auto; top: calc(100% + 6px); }
+.plate:is(:hover, :focus-visible) + .playerDetails { visibility: visible; opacity: 1; }
+/* Each seat is its own stacking context: lift it over its neighbours, the bets and the board. */
+.seat:has(.plate:is(:hover, :focus-visible)) { z-index: 13; }
+.playerDetails strong { display: block; font: 700 15px/1.3 system-ui; color: var(--light); overflow-wrap: anywhere; }
+.playerDetails dl { display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; margin: 4px 0 0; }
+.playerDetails dt { color: #c9c0cf; }
+.playerDetails dd { margin: 0; overflow-wrap: anywhere; }

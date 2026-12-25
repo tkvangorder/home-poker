@@ -7,12 +7,14 @@ import {
   type HandPhase,
   type HandPlayerStatus,
   type PlayerAction,
+  type PlayerContact,
   type Pot,
   type PotResult,
   type SeatCard,
   type SeatSummary,
   type TableStatus,
 } from '../api/types'
+import { displayName } from '../api/rest'
 import { describeCards, FACE_DOWN, handName, padToFullHand, withCardsShown } from './cards'
 import { formatMoney } from './money'
 
@@ -60,7 +62,9 @@ export interface TableState {
 
 export interface PlayerState {
   userId: string
+  /** The table name (alias), which is what the table shows. */
   name: string
+  realName?: string
   chipCount: number
   buyInTotal: number
   tableId: string | null
@@ -100,6 +104,8 @@ export interface GameState {
   log: LogEntry[]
   /** User ID -> file ID of their profile picture. */
   pictures: Record<string, string>
+  /** User ID -> contact details. The server sends them only to an admin; otherwise empty. */
+  contacts: Record<string, PlayerContact>
   streams: StreamState
   /** Bumped on every log entry; lets the UI notice new messages cheaply. */
   logSeq: number
@@ -126,6 +132,7 @@ export function initialState(gameId: string): GameState {
     tables: {},
     log: [],
     pictures: {},
+    contacts: {},
     streams: { game: null, tables: {}, resyncGame: false, resyncTables: [] },
     logSeq: 0,
   }
@@ -341,7 +348,9 @@ function apply(d: Draft, event: GameEvent) {
     case 'player-joined': {
       const known = event.userId in d.state.players
       d.player(event.userId, () => ({ connected: true }))
-      if (!known) d.send({ commandId: 'get-profile-pictures', gameId: d.gameId })
+      // The event carries only the user ID: ask for a snapshot to learn their names (pictures
+      // follow it). Before the first snapshot there is already one on its way.
+      if (!known && d.state.streams.game != null) d.send({ commandId: 'get-game-state', gameId: d.gameId })
       d.log('info', d.name(event.userId) + ' joined the game')
       break
     }
@@ -415,6 +424,9 @@ function apply(d: Draft, event: GameEvent) {
     case 'player-reconnected':
       d.player(event.userId, () => ({ connected: true }))
       d.log('info', d.name(event.userId) + ' reconnected')
+      // They may have changed their profile while away. Before the first snapshot there is
+      // already one on its way.
+      if (d.state.streams.game != null) d.send({ commandId: 'get-game-state', gameId: d.gameId })
       break
 
     case 'admin-viewing-replay':
@@ -644,7 +656,8 @@ function apply(d: Draft, event: GameEvent) {
         const before = previous[p.user.id]
         players[p.user.id] = {
           userId: p.user.id,
-          name: p.user.alias || p.user.name || p.user.id,
+          name: displayName(p.user),
+          realName: p.user.name,
           chipCount: p.chipCount,
           buyInTotal: p.buyInTotal ?? 0,
           tableId: p.status === 'OUT' ? null : p.tableId,
@@ -654,6 +667,7 @@ function apply(d: Draft, event: GameEvent) {
         }
       }
       d.state.players = players
+      d.state.contacts = event.contacts ?? {}
       d.renameLog()
       const tables: Record<string, TableState> = {}
       for (const tableId of event.tableIds) {
@@ -743,7 +757,8 @@ function apply(d: Draft, event: GameEvent) {
         if (!seat.player) return
         const user = seat.player.user
         d.player(user.id, () => ({
-          name: user.alias || user.name || user.id,
+          name: displayName(user),
+          realName: user.name,
           tableId: t.id,
           seatPosition: i + 1,
         }))
@@ -803,6 +818,7 @@ export interface SeatView {
   position: number
   userId: string
   name: string
+  realName: string | undefined
   chipCount: number
   bet: number
   status: HandPlayerStatus
@@ -825,6 +841,7 @@ export function seatViews(game: GameState, table: TableState): Record<number, Se
       position: summary.seatPosition,
       userId: summary.userId,
       name: player?.name ?? summary.userId,
+      realName: player?.realName,
       chipCount: summary.chipCount,
       bet: summary.currentBetAmount,
       status: table.actionPosition === summary.seatPosition ? 'TO_ACT' : summary.status,
@@ -842,6 +859,7 @@ export function seatViews(game: GameState, table: TableState): Record<number, Se
       position: p.seatPosition,
       userId: p.userId,
       name: p.name,
+      realName: p.realName,
       chipCount: p.chipCount,
       bet: 0,
       status: 'WAITING',

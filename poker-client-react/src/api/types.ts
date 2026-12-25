@@ -34,6 +34,12 @@ export interface User {
   roles?: string[]
 }
 
+/** How to reach a player. The server sends these only to an admin. */
+export interface PlayerContact {
+  email?: string | null
+  phone?: string | null
+}
+
 /** The signed-in user, with the token the server issued. */
 export interface Session extends User {
   token: string
@@ -321,6 +327,8 @@ export type GameEvent =
       tableIds: string[]
       gameStreamSeq: number
       tableStreamSeqs: Record<string, number>
+      /** By user ID; absent unless this user is an admin. */
+      contacts?: Record<string, PlayerContact>
     })
   | (Base<'table-snapshot'> & { userId: string; gameId: string; table: Table; streamSeq: number })
   | (Base<'profile-pictures'> & { userId: string; gameId: string; pictureFileIds: Record<string, string> })
