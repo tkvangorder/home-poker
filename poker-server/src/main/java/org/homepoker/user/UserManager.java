@@ -59,7 +59,7 @@ public class UserManager {
     Assert.hasText(user.name(), "The user name is required.");
     Assert.hasText(user.phone(), "The user phone is required.");
 
-    if (StringUtils.hasText(user.alias())) {
+    if (!StringUtils.hasText(user.alias())) {
       //If no alias is provided, default it to the user's name
       user = user.withAlias(user.name());
     }

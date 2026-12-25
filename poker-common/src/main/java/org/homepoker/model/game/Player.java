@@ -22,10 +22,12 @@ public final class Player {
   /**
    * Players are sent to everyone in the game (snapshots, table seats, game details), so the
    * user's contact details and roles are never serialized from here.
+   * <p>
+   * This is a copy of the stored user, replaced with a current one each time the player connects.
    */
   @JsonProperty
   @JsonIgnoreProperties(value = {"password", "email", "phone", "roles"}, allowSetters = true)
-  private final User user;
+  private User user;
   @JsonProperty
   private PlayerStatus status;
   @JsonProperty

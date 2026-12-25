@@ -49,6 +49,22 @@ public class UserManagerTest {
   }
 
   @Test
+  public void registrationKeepsTheAlias() {
+    userManager.registerUser(TestDataHelper.user("fred", "password", "Fred Smith").withAlias("Freddy"));
+
+    User savedUser = userManager.getUser("fred");
+    assertThat(savedUser.alias()).isEqualTo("Freddy");
+    assertThat(savedUser.name()).isEqualTo("Fred Smith");
+  }
+
+  @Test
+  public void registrationWithoutAnAliasUsesTheName() {
+    userManager.registerUser(TestDataHelper.user("fred", "password", "Fred Smith").withAlias(" "));
+
+    assertThat(userManager.getUser("fred").alias()).isEqualTo("Fred Smith");
+  }
+
+  @Test
   public void userValidation() {
 
     //noinspection DataFlowIssue

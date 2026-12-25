@@ -4,9 +4,11 @@ import org.homepoker.model.command.GetGameState;
 import org.homepoker.model.command.GetTableState;
 import org.homepoker.model.event.PokerEvent;
 import org.homepoker.model.event.user.GameSnapshot;
+import org.homepoker.model.event.user.PlayerContact;
 import org.homepoker.model.event.user.TableSnapshot;
 import org.homepoker.model.user.User;
 import org.homepoker.test.GameManagerTestFixture;
+import org.homepoker.test.TestDataHelper;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
@@ -36,6 +38,37 @@ class SnapshotContactDetailsTest {
 
     assertNoContactDetails(fixture, GameSnapshot.class, player);
     assertNoContactDetails(fixture, TableSnapshot.class, player);
+  }
+
+  @Test
+  void onlyAnAdminsGameSnapshotCarriesContactDetails() {
+    GameManagerTestFixture fixture = GameManagerTestFixture.singleTableMidHand();
+    User player = fixture.player1();
+    User admin = TestDataHelper.adminUser();
+
+    fixture.submitCommand(new GetGameState(fixture.gameId(), player));
+    fixture.submitCommand(new GetGameState(fixture.gameId(), admin));
+    fixture.tick();
+
+    GameSnapshot forPlayer = snapshotFor(fixture, player);
+    assertThat(forPlayer.contacts()).isNull();
+    assertThat(objectMapper.writeValueAsString(forPlayer)).doesNotContain("\"contacts\"");
+
+    GameSnapshot forAdmin = snapshotFor(fixture, admin);
+    assertThat(forAdmin.contacts()).containsEntry(player.id(), new PlayerContact(player.email(), player.phone()));
+    assertThat(objectMapper.writeValueAsString(forAdmin))
+        .contains(player.email(), player.phone())
+        .doesNotContain("\"roles\"", "\"password\"");
+    assertThat(forAdmin.toString()).doesNotContain(player.email(), player.phone());
+  }
+
+  private static GameSnapshot snapshotFor(GameManagerTestFixture fixture, User user) {
+    return fixture.savedEvents().stream()
+        .filter(GameSnapshot.class::isInstance)
+        .map(GameSnapshot.class::cast)
+        .filter(snapshot -> snapshot.userId().equals(user.id()))
+        .reduce((first, second) -> second)
+        .orElseThrow();
   }
 
   private void assertNoContactDetails(GameManagerTestFixture fixture, Class<? extends PokerEvent> type, User player) {

@@ -12,6 +12,7 @@ import org.homepoker.model.event.UserEvent;
 import org.homepoker.model.event.game.*;
 import org.homepoker.model.event.table.TableStatusChanged;
 import org.homepoker.model.event.user.GameSnapshot;
+import org.homepoker.model.event.user.PlayerContact;
 import org.homepoker.model.event.user.ProfilePictures;
 import org.homepoker.model.event.user.UserMessage;
 import org.homepoker.lib.exception.ValidationException;
@@ -190,7 +191,8 @@ public abstract class GameManager<T extends Game<T>> {
    */
   public void addGameListener(GameListener listener) {
     gameListeners.add(listener);
-    submitCommand(new PlayerConnectedCommand(game.id(), listener.userId()));
+    submitCommand(new PlayerConnectedCommand(game.id(), listener.userId(),
+        listener instanceof UserGameListener userListener ? userListener.user() : null));
   }
 
   /**
@@ -683,12 +685,19 @@ public abstract class GameManager<T extends Game<T>> {
    * the {@code JoinGame} path is responsible for {@code PlayerJoined}. The same 0→1
    * transition clears any pending {@code disconnectedAt} timestamp on the Player so
    * the grace-period sweep does not evict a reconnected user.
+   * <p>
+   * Every connection also refreshes the game's copy of the user, so names and contact
+   * details changed in the profile since the player joined take effect here.
    */
   private void handlePlayerConnected(PlayerConnectedCommand cmd, GameContext gameContext) {
     String userId = cmd.connectedUserId();
     int newCount = activeListenerCounts.merge(userId, 1, Integer::sum);
+    Player player = game.players().get(userId);
+    if (player != null && cmd.currentUser() != null && !cmd.currentUser().equals(player.user())) {
+      player.user(cmd.currentUser());
+      gameContext.forceUpdate(true);
+    }
     if (newCount == 1) {
-      Player player = game.players().get(userId);
       if (player != null) {
         player.disconnectedAt(null);
         gameContext.queueEvent(new PlayerReconnected(
@@ -1090,6 +1099,14 @@ public abstract class GameManager<T extends Game<T>> {
     for (Map.Entry<String, TableManager<T>> entry : tableManagers.entrySet()) {
       tableSeqs.put(entry.getKey(), entry.getValue().currentStreamSeq());
     }
+    // Only an admin is sent the players' contact details.
+    Map<String, PlayerContact> contacts = null;
+    if (SecurityUtilities.userIsAdmin(gameCommand.user())) {
+      contacts = new HashMap<>();
+      for (Player player : game.players().values()) {
+        contacts.put(player.userId(), new PlayerContact(player.user().email(), player.user().phone()));
+      }
+    }
     gameContext.queueEvent(new GameSnapshot(
         Instant.now(),
         gameCommand.user().id(),
@@ -1102,7 +1119,8 @@ public abstract class GameManager<T extends Game<T>> {
         List.copyOf(game.players().values()),
         List.copyOf(game.tables().keySet()),
         gameStreamSeq.get(),
-        Map.copyOf(tableSeqs)
+        Map.copyOf(tableSeqs),
+        contacts
     ));
   }
 

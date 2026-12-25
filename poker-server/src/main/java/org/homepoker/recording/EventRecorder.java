@@ -8,6 +8,7 @@ import org.homepoker.model.event.TableEvent;
 import org.homepoker.model.event.UserEvent;
 import org.homepoker.model.event.table.HandComplete;
 import org.homepoker.model.event.table.HandStarted;
+import org.homepoker.model.event.user.GameSnapshot;
 import org.homepoker.user.SystemUsers;
 import org.jspecify.annotations.Nullable;
 
@@ -74,7 +75,8 @@ public class EventRecorder extends UserGameListener {
       // Hand the raw event off to the worker thread; the heavy ObjectMapper.convertValue
       // call happens inside writeOne(), not here on the game-loop thread.
       PendingRecording pending = new PendingRecording(
-          event,
+          // An admin's snapshot carries contact details, which are never recorded.
+          event instanceof GameSnapshot snapshot ? snapshot.withoutContacts() : event,
           gameId,
           tableId,
           handNumber,
