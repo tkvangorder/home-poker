@@ -194,9 +194,7 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
     if (!seat.cards?.length) continue
     const own = seat.userId === me
     const folded = seat.status === 'FOLDED'
-    const anyShown = seat.cards.some((c) => c.showCard)
-    // A folded hand goes into the muck unless it is ours or its owner showed it.
-    if (folded && !own && !anyShown) continue
+    // A folded hand stays where it is, dimmed, until the next hand.
     holeCards[seat.position] = seat.cards.map((c, i) => {
       const value = isKnown(c, own) ? cardIndex(c.card) : null
       const win = value != null && showdown && winning.some((w) => sameCard(w, c.card))

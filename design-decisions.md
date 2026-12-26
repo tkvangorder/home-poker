@@ -113,6 +113,8 @@ A forensic, god-view recording of every event, for admins to review hands.
 - **Hands after the last winner may muck.** Mucking is doing nothing; there is no muck command or event.
 - **Anyone may show**, from the start of `SHOWDOWN` to the end of the review period: `ShowCards` with `cardIndexes` turns over one or both cards. That covers hands that could have mucked, folded hands, and the winner of a hand nobody called.
 - **`CardsShown` is the only event that carries another player's hole cards**, and it lists only cards with `showCard = true`. `TableManager.sanitizeTable` follows the same rule for snapshots: a hidden card is dropped from the seat's list, not blanked. `ShowdownRevealTest` asserts both.
+- **A snapshot is a full copy.** Commands run before the table moves on, and events are serialized at the end of the tick. A snapshot that shared a live seat would carry the cards dealt in that same tick, so `sanitizeTable` copies the table and every seat. `WatcherSnapshotTest` covers it.
+- **Who holds cards is public; which cards is not.** Because hidden cards are dropped, `TableSnapshot.seatsWithCards` lists the seats that hold a hand, so someone who joins or reconnects mid-hand can draw them face down. A watcher gets no `HoleCardsDealt`; the client draws the backs from `HandStarted.seats` once the phase becomes `PRE_FLOP_BETTING`, after dealt-in players have had their own cards.
 - **Chips move with `ShowdownResult`, not when `SHOWDOWN` starts**, so stacks do not announce the winner before the cards do.
 - **`GameManager.initialGameSettings()`** exists so tests can run with `showdownRevealMilliseconds = 0`, which plays the whole showdown in one tick.
 - **An all-in with cards to come is run out face up.** When betting ends before the river because nobody can bet any more (everyone left is all in, or one player has chips behind), every live hand is shown at once and the server deals one street per pause inside `SHOWDOWN`. Hands after the winner are shown too: nobody can act, so nothing is given away.
@@ -234,7 +236,7 @@ How the client is put together, file by file, is in [`poker-client-react/README.
   - All three are placed in `table.css` and `poker.css` from the same few measures (`--pill-w`, `--pill-h`, `--card`, `--peek`, `--out`, `--in`), so moving a seat moves everything with it. The 3D scene draws hands exactly where the DOM has them, above the rail; it must not adjust their positions itself, which is how the bets came to be on top of them.
   - Face-down cards show half (`--peek`), to save room. A hand slides all the way out when a card in it turns face up, and the player's own is always out in full, because a half-hidden card would lose its suit.
   - The last action, or the name of a shown hand, sits on the pill's far edge from the cards.
-- **Card privacy in the view:** the local user's cards are always face up to them; everyone else's follow `showCard`. Folded hands leave the table, except the local user's own (dimmed) and any whose owner showed a card.
+- **Card privacy in the view:** the local user's cards are always face up to them; everyone else's follow `showCard`. Folded hands stay on the table, dimmed, until the next hand; they stay face down unless their owner shows a card.
 
 ### Buying in on joining
 
@@ -280,7 +282,7 @@ The seat on the clock has to be findable at a glance from anywhere on the screen
 ### Action feedback
 
 - **The last action shows as a badge on the player's name plate** ("Call $2", "Raise $6", "All in"), in a per-action colour.
-- **Folded seats** fade and lose their cards.
+- **Folded seats** fade, and their cards dim but stay in place. Removing them at once looked like a glitch.
 - **Hand log:** action lines ("Alice raises to $X (all in)") and win lines sit in the same panel as chat, under their own tab.
 
 ### Table motion
@@ -314,5 +316,5 @@ The seat on the clock has to be findable at a glance from anywhere on the screen
 - **Showing cards by choice:** from `SHOWDOWN` to the end of the review period, while any of the local player's cards is still face down to the table, clicking one of their own cards shows that card. Ignoring them mucks.
   - A callout under the table says so for as long as there is a card to show. An earlier "Show my cards" button showed both at once and was removed in favour of choosing each card.
   - A player's own cards are always face up to them, so a card the table can see carries a "Shown" tag.
-  - A folded player's cards come back onto the table for everyone once they show one.
+  - A folded player's cards turn over where they lie once they show them.
 - **Non-goals:** modal celebrations.

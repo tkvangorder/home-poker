@@ -300,6 +300,15 @@ function without<T>(record: Record<number, T>, key: number): Record<number, T> {
   return copy
 }
 
+/** Everyone in the hand holds two cards: face-down stand-ins for the hands we were not sent. */
+function withHandsDealt(table: TableState): Record<number, SeatCard[]> {
+  const cards = { ...table.cards }
+  for (const seat of Object.values(table.seats)) {
+    if (seat.status !== 'WAITING' && !cards[seat.seatPosition]) cards[seat.seatPosition] = [FACE_DOWN, FACE_DOWN]
+  }
+  return cards
+}
+
 function withoutRebuyer(rebuy: RebuyWait | null, userId: string): RebuyWait | null {
   if (!rebuy || !rebuy.userIds.includes(userId)) return rebuy
   const userIds = rebuy.userIds.filter((id) => id !== userId)
@@ -440,6 +449,9 @@ function apply(d: Draft, event: GameEvent) {
     case 'hand-phase-changed':
       d.table(event.tableId, (t) => ({
         phase: event.newPhase,
+        // Hole cards are announced only to the players who got them, and before this phase. Anyone
+        // else at the table still has to see who was dealt in.
+        cards: event.newPhase === 'PRE_FLOP_BETTING' ? withHandsDealt(t) : t.cards,
         // The wait for rebuys lasts exactly as long as PREDEAL does.
         rebuy: event.newPhase === 'PREDEAL' ? t.rebuy : null,
       }))
@@ -701,7 +713,7 @@ function apply(d: Draft, event: GameEvent) {
       t.seats.forEach((seat, i) => {
         const position = i + 1
         // Another seat lists only its face-up cards: pad back to a full hand.
-        if (seat.cards?.length) cards[position] = padToFullHand(seat.cards)
+        if (event.seatsWithCards.includes(position)) cards[position] = padToFullHand(seat.cards ?? [])
         if (seat.action) actions[position] = seat.action
         if (seat.status === 'EMPTY' || !seat.player) return
         const status: HandPlayerStatus = seat.isAllIn

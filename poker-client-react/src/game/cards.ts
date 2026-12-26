@@ -45,10 +45,10 @@ export function describeCards(cards: Card[]): string {
 
 /**
  * Whether this client may draw a seat's card face up. Our own cards are always
- * known; anyone else's only once shown to the table.
+ * known; anyone else's only once shown to the table. A stand-in is never known.
  */
 export function isKnown(card: SeatCard, own: boolean): boolean {
-  return own || card.showCard
+  return card !== FACE_DOWN && (own || card.showCard)
 }
 
 /** A seat's hole cards after some were turned face up. Cards already there keep their place. */
