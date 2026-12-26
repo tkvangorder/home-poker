@@ -8,4 +8,6 @@ import org.springframework.stereotype.Repository;
 public interface UploadedFileRepository extends MongoRepository<UploadedFile, String> {
 
   long countByUserUploadedBy(String userId);
+
+  void deleteByUserUploadedBy(String userId);
 }

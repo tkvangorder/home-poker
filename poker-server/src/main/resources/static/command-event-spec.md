@@ -88,7 +88,7 @@ The server closes the socket when a client goes over one of these. They are well
 
 A client should not reconnect automatically after a 1008 or 1009 close.
 
-An admin's change to a user also closes that user's sockets: with 1008 when the account is locked, after which it cannot connect until it is unlocked, and with 4501 when the admin role is given or taken away. After a 4501 the client should reconnect, as a socket keeps the roles its user had on connecting. `GET /users/me` returns the current roles.
+An admin's change to a user also closes that user's sockets: with 1008 when the account is locked or deleted, after which it cannot connect (a locked one until it is unlocked), and with 4501 when the admin role is given or taken away. After a 4501 the client should reconnect, as a socket keeps the roles its user had on connecting. `GET /users/me` returns the current roles.
 
 ### Heartbeat and Reconnecting
 

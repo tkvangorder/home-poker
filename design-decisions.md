@@ -155,10 +155,12 @@ A forensic, god-view recording of every event, for admins to review hands.
   - MongoDB mapping does not use Jackson, so stored games are unaffected. Event recordings do, so they leave contact details out too.
 - **Hole cards are never logged**, at any level or under any profile. The game loop's debug log (on only in the `local` profile) says which event was sent, not what was in it, since a showdown result or a hand description gives cards away too. `SeatCard.toString()` hides its card, so a seat or table in a log line or an error message cannot leak one either. To see a hand's cards, use the admin replay.
 - **Nor are contact details.** `User.toString()` leaves out the password hash, email and phone.
-- **Admins manage users** from the game browser (Users): make or unmake an admin, lock or unlock an account. The roles and the lock are stored with the user.
+- **Admins manage users** from the game browser (Users): make or unmake an admin, lock, unlock or delete an account. The roles and the lock are stored with the user.
   - **The admins in `poker.security.admin-users` cannot be changed there**, so there is always someone who can get back in. At startup each of them who has registered is made an unlocked admin, since nobody could do it later. Taking one off the list leaves them an admin until another admin revokes it.
   - **A change applies at once.** REST requests read the user from the database each time. A game socket keeps the user it connected with, so `UserAccessChanged` closes that user's sockets; the client reconnects with the new roles, unless the account is locked.
   - **A locked user** cannot sign in and their tokens are refused. In a running game they count as disconnected, so the grace period decides when they lose their seat. Only someone who gives the right password is told that the account is locked.
+  - **Deleting is for good** (`UserDeletionService`): the account, the user's files, and the email and phone in the copies of the user that finished games hold. Those games keep the ID and names, so standings and replays still make sense. It is refused while the user owns or is a player in a game that has not finished, even one they left, since their chips and buy-ins are part of its accounts.
+  - **A deleted login ID is free to be registered again**, so deleting does not keep anyone out; locking does. `User.registeredAt` makes sure a token of the deleted user, valid for hours yet, does not open the new user's account.
 - **User search is admin only**, because its results include contact details.
 
 ### Limits on abuse
@@ -272,6 +274,13 @@ The seat on the clock has to be findable at a glance from anywhere on the screen
 - **A ring drains around the portrait** as the clock runs down (`Clock`).
   - *Timer denominator:* the server sends only `actionDeadline`. The client treats the time remaining when it first sees a deadline as 100%. *Open follow-up:* expose `timeToActSeconds` from the server.
 - **When it is the local user's turn** a soft two-note chime plays, the line in the middle of the table reads "Your turn", and the action bar replaces the waiting note under the table.
+
+### Bets and the pot on the table
+
+- **A bet never covers cards.** `seatSpots()` (`table/spots.ts`) places each bet and the dealer button around where that seat's cards are drawn, dealt or not. The 3D view moves some hands from where the page has them, so both use the same `insideRail()`.
+  - A bet grows away from the cards beside it as its amount gets longer. On a short phone screen a full table with large bets can still touch.
+  - On a phone the dealer button sits on the portrait's edge, as there is no room for it on the cloth.
+- **The collected pot is above the board**, with the total. Below the board the player's own cards covered it. The board is held by its foot, so it does not move as the lines above it change.
 
 ### Action feedback
 

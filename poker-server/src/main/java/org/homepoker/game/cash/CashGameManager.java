@@ -91,6 +91,11 @@ public class CashGameManager extends GameManager<CashGame> {
     return new CashGameManager(game().copy(), cashGameService, userManager(), securityUtilities(), null);
   }
 
+  /** The game as it is now, which the game loop may be changing. */
+  CashGame currentGame() {
+    return game();
+  }
+
   /**
    * Test-only accessor — exposes the in-memory {@link CashGame} so integration tests
    * can mutate state directly (e.g., flipping {@code GameStatus} to drive rare branches).

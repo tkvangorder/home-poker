@@ -1,20 +1,25 @@
 package org.homepoker.model.user;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.*;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.Id;
 
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
 
 /**
  * A user registered with the system.
+ *
+ * @param registeredAt When the user registered. {@code null} for those who did before this was stored.
  */
 @Builder
 @With
-public record User(@Id String id, @Nullable String password, String email, String alias, String name, String phone, Set<UserRole> roles, Boolean locked) {
+public record User(@Id String id, @Nullable String password, String email, String alias, String name, String phone, Set<UserRole> roles, Boolean locked,
+                   @JsonIgnore @Nullable Instant registeredAt) {
 
-  public User(String id, @Nullable String password, String email, @Nullable String alias, String name, String phone, @Nullable Set<UserRole> roles, @Nullable Boolean locked) {
+  public User(String id, @Nullable String password, String email, @Nullable String alias, String name, String phone, @Nullable Set<UserRole> roles, @Nullable Boolean locked, @Nullable Instant registeredAt) {
     this.id = id;
     this.password = password;
     this.email = email;
@@ -23,6 +28,7 @@ public record User(@Id String id, @Nullable String password, String email, Strin
     this.phone = phone;
     this.roles = roles == null ? Set.of() : roles;
     this.locked = locked != null && locked;
+    this.registeredAt = registeredAt;
   }
 
   /**

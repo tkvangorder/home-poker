@@ -43,8 +43,9 @@ export function useGame(gameId: string, session: Session) {
         // from it, and an open tab should not put them back.
         if (firstTime) socket.send({ commandId: 'join-game', gameId })
         socket.send({ commandId: 'get-game-state', gameId })
-        // The server drops the connection when an admin changes this user's roles.
-        if (!firstTime) refreshSession().catch(() => {})
+        // An admin may have changed this user's roles, either before they came in from the
+        // lobby or just now, for which the server drops the connection.
+        refreshSession().catch(() => {})
       },
       onStatus(status, detail) {
         setConnection({ status, detail })

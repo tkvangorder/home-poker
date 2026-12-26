@@ -55,7 +55,7 @@ public class PokerWebSocketHandler extends TextWebSocketHandler {
   static final int MESSAGE_BURST = 40;
 
   private static final CloseStatus TOO_MANY_MESSAGES = CloseStatus.POLICY_VIOLATION.withReason("Too many messages");
-  private static final CloseStatus ACCOUNT_LOCKED = CloseStatus.POLICY_VIOLATION.withReason("Account locked");
+  private static final CloseStatus SHUT_OUT = CloseStatus.POLICY_VIOLATION.withReason("Account locked or deleted");
   /** Not a final code: the client connects again, and then has its new roles. */
   static final CloseStatus ROLES_CHANGED = new CloseStatus(4501, "Roles changed");
   private static final CloseStatus TOO_MANY_CONNECTIONS = CloseStatus.POLICY_VIOLATION.withReason("Too many connections");
@@ -125,13 +125,13 @@ public class PokerWebSocketHandler extends TextWebSocketHandler {
     log.info("WebSocket connected: user [{}], game [{}], session [{}]", user.id(), gameId, session.getId());
   }
 
-  /** A socket keeps the roles its user had on connecting, so a change of those, or a lock, closes it. */
+  /** A socket keeps the roles its user had on connecting, so a change of those, a lock or a deletion closes it. */
   @EventListener
   public void userAccessChanged(UserAccessChanged change) {
     for (WebSocketSession session : connections.of(change.userId())) {
       log.info("Access of user [{}] changed, closing session [{}]", change.userId(), session.getId());
       // Closing a dead socket can block until it times out.
-      Thread.startVirtualThread(() -> closeQuietly(session, change.locked() ? ACCOUNT_LOCKED : ROLES_CHANGED));
+      Thread.startVirtualThread(() -> closeQuietly(session, change.shutOut() ? SHUT_OUT : ROLES_CHANGED));
     }
   }
 

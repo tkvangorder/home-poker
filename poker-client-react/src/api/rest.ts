@@ -165,6 +165,11 @@ export function setLocked(userId: string, locked: boolean): Promise<UserAccount>
   return request(locked ? 'PUT' : 'DELETE', `/users/${encodeURIComponent(userId)}/lock`)
 }
 
+/** For good. Refused while the user is in a game that has not finished. */
+export function deleteUser(userId: string): Promise<void> {
+  return request('DELETE', `/users/${encodeURIComponent(userId)}`)
+}
+
 export function changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {
   return request('POST', `/users/${encodeURIComponent(userId)}/password`, { userChallenge: currentPassword, newPassword })
 }
