@@ -230,6 +230,10 @@ How the client is put together, file by file, is in [`poker-client-react/README.
 - **The DOM is the source of truth for layout and accessibility.** Seats, cards, chips and controls are ordinary elements. The 3D scene (`TableScene.tsx`, React Three Fiber) reads the DOM cards' positions and draws over them; if WebGL is not available, or the scene fails, the CSS cards are shown instead. The camera button then restarts the 3D view in place, without a reload.
   - Anything that changes the layout under the 3D cards must not move the board without the scene knowing. That is why the winner announcement grows with a transform, not a larger font.
 - **Seats are rotated so the player sits at the bottom.** Tables of 4, 6 and 9 seats use fixed places around the rail.
+- **Pill, hand and bet are one unit** (2026-12). Bets used to be written over the cards. Now a seat is a pill with the portrait at its outer end, the hand comes out from behind it towards the middle, and the bet lies just past the hand.
+  - All three are placed in `table.css` and `poker.css` from the same few measures (`--pill-w`, `--pill-h`, `--card`, `--peek`, `--out`, `--in`), so moving a seat moves everything with it. The 3D scene draws hands exactly where the DOM has them, above the rail; it must not adjust their positions itself, which is how the bets came to be on top of them.
+  - Face-down cards show half (`--peek`), to save room. A hand slides all the way out when a card in it turns face up, and the player's own is always out in full, because a half-hidden card would lose its suit.
+  - The last action, or the name of a shown hand, sits on the pill's far edge from the cards.
 - **Card privacy in the view:** the local user's cards are always face up to them; everyone else's follow `showCard`. Folded hands leave the table, except the local user's own (dimmed) and any whose owner showed a card.
 
 ### Buying in on joining

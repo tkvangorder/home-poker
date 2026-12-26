@@ -43,8 +43,6 @@ const places: Record<number, number[]> = {
   6: [0, 1, 3, 5, 6, 8],
   9: [0, 1, 2, 3, 4, 5, 6, 7, 8],
 }
-/** How far from its seat toward the middle a seat's chips sit. */
-const betReach: Record<string, number> = { s0: 0.5, s4: 0.5, s5: 0.5, s1: 0.42, s8: 0.42 }
 
 const defaultMix: Mix = { room: 32, chips: 55, cards: 62, reactions: 55, muted: false }
 function savedMix(): Mix {
@@ -235,43 +233,6 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [choreography.epoch])
-
-  // ----- chips in front of seats, and the button -----
-  const [anchors, setAnchors] = useState<Record<string, { x: number; y: number }>>({})
-  useLayoutEffect(() => {
-    const element = ring.current
-    if (!element) return
-    const measure = () => {
-      const area = element.getBoundingClientRect()
-      if (!area.width) return
-      const next: Record<string, { x: number; y: number }> = {}
-      element.querySelectorAll<HTMLElement>('.seat[data-position]').forEach((node) => {
-        const r = node.getBoundingClientRect()
-        next[node.dataset.position!] = {
-          x: ((r.left + r.width / 2 - area.left) / area.width) * 100,
-          y: ((r.top + r.height / 2 - area.top) / area.height) * 100,
-        }
-      })
-      setAnchors((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [top, flat, numberOfSeats])
-  const toward = (slot: string, reach: number, side = 0) => {
-    const a = anchors[slot]
-    if (!a) return undefined
-    const cx = 50,
-      cy = 47
-    const dx = cx - a.x,
-      dy = cy - a.y
-    const length = Math.hypot(dx, dy) || 1
-    return {
-      left: a.x + dx * reach + (-dy / length) * side + '%',
-      top: a.y + dy * reach + (dx / length) * side * 1.6 + '%',
-    } as CSSProperties
-  }
 
   // ----- reactions -----
   const names = Object.fromEntries(Object.values(game.players).map((p) => [p.userId, p.name]))
@@ -712,7 +673,7 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
                   title="Chips committed in earlier betting rounds"
                   style={committed > 0 && !awarded ? undefined : { visibility: 'hidden' }}
                 >
-                  <ChipStack amount={committed} />
+                  <ChipStack amount={committed} most={3} />
                   <span>{money(committed)}</span>
                   {table && table.pots.length > 1 && (
                     <em>
@@ -744,20 +705,16 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
               />
             ))}
             {Object.values(seats).map((seat) => {
-              const slot = slotOf(seat.position)
               if (!seat.bet) return null
-              const style = toward(slot, betReach[slot] ?? 0.36)
               return (
-                style && (
-                  <div key={'bet' + seat.position} className="bet" style={style} aria-label={`${seat.name} bet ${money(seat.bet)}`}>
-                    <ChipStack amount={seat.bet} />
-                    <span>{money(seat.bet)}</span>
-                  </div>
-                )
+                <div key={'bet' + seat.position} className={'bet ' + slotOf(seat.position)} aria-label={`${seat.name} bet ${money(seat.bet)}`}>
+                  <ChipStack amount={seat.bet} most={3} />
+                  <span>{money(seat.bet)}</span>
+                </div>
               )
             })}
-            {table?.dealerPosition != null && toward(slotOf(table.dealerPosition), 0.24, 5) && (
-              <div className="dealerButton" style={toward(slotOf(table.dealerPosition), 0.24, 5)} title="Dealer">
+            {table?.dealerPosition != null && (
+              <div className={'dealerButton ' + slotOf(table.dealerPosition)} title="Dealer">
                 D
               </div>
             )}
@@ -945,7 +902,8 @@ function Seat({
       {cards && cards.length > 0 && (
         <Cards
           cards={cards}
-          className={own ? 'own' : ''}
+          // Face-down cards are half tucked behind the pill; a hand with a face to read comes all the way out.
+          className={(own ? 'own' : '') + (cards.some((c) => c.value != null) ? ' open' : '')}
           onCard={own && canShow ? (i) => cards[i] && showCard(i) : undefined}
         />
       )}
@@ -969,11 +927,13 @@ function Seat({
       <div className="pill">
         <div className="plate" tabIndex={0} aria-describedby={detailsId}>
           <b>
-            {seat.name}
+            <span className="name">{seat.name}</span>
+            {own && <small>YOU</small>}
             {!seat.connected && <span className="offline" title="Disconnected" />}
           </b>
-          <span>{seat.status === 'ALL_IN' && seat.chipCount === 0 ? 'All in' : money(seat.chipCount)}</span>
-          {badge && <div className={'badge badge-' + badge.split(' ')[0].toLowerCase()}>{badge}</div>}
+          <span className="stack">{seat.status === 'ALL_IN' && seat.chipCount === 0 ? 'All in' : money(seat.chipCount)}</span>
+          {/* The name of a shown hand takes the badge's place. */}
+          {badge && !seat.handDescription && <div className={'badge badge-' + badge.split(' ')[0].toLowerCase()}>{badge}</div>}
         </div>
         <div className="playerDetails" id={detailsId} role="tooltip">
           <strong>{seat.name}</strong>
@@ -1003,19 +963,17 @@ function Seat({
       </div>
       {seat.handDescription && <div className="handName">{seat.handDescription}</div>}
       {own ? (
-        <>
-          <small>YOU</small>
-          {reactionsOn && table && (
-            <ReactionMenu
-              onOpen={() => {
-                wake()
-                reactions.cancelTarget()
-              }}
-              choose={reactions.choose}
-              solo={reactions.solo}
-            />
-          )}
-        </>
+        reactionsOn &&
+        table && (
+          <ReactionMenu
+            onOpen={() => {
+              wake()
+              reactions.cancelTarget()
+            }}
+            choose={reactions.choose}
+            solo={reactions.solo}
+          />
+        )
       ) : (
         reactionsOn && reactions.target(seat.userId)
       )}
@@ -1040,8 +998,8 @@ function badgeFor(type: string, amount: string): string {
 }
 
 /** A little stack of chips whose height hints at the amount. */
-function ChipStack({ amount }: { amount: number }) {
-  const count = Math.max(1, Math.min(6, Math.round(Math.log10(Math.max(1, amount)) * 1.4)))
+function ChipStack({ amount, most = 6 }: { amount: number; most?: number }) {
+  const count = Math.max(1, Math.min(most, Math.round((Math.log10(Math.max(1, amount)) * 1.4 * most) / 6)))
   return (
     <span className="chipStack" aria-hidden="true">
       {Array.from({ length: count }, (_, i) => (

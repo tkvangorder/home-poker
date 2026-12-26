@@ -129,6 +129,10 @@ function project(x: number, y: number, z: number, view: View): [number, number, 
 
 const clamp = (t: number) => Math.max(0, Math.min(1, t))
 const ease = (t: number) => t * t * (3 - 2 * t)
+/** The part of a card's height that comes out when a hand is shown: `--peek` in table.css. */
+const TUCK = 0.5
+/** Hands lie by their pills, over the rail, so they are drawn above its pad (0.26 high). */
+const HAND_HEIGHT = 0.3
 const WHITE = new THREE.Color('#ffffff')
 const DIM = new THREE.Color('#6b6b6b')
 
@@ -136,7 +140,11 @@ interface Location {
   x: number
   y: number
   width: number
+  /** One of a player's cards, not the board's. */
+  seated: boolean
   tilt: number
+  /** How much further up the screen the card was while it was half behind the pill. */
+  tucked: number
   map: THREE.Texture | undefined
   order: number
   moving: string | undefined
@@ -183,25 +191,6 @@ function Scene({ ring, top, count, round, timeline, look }: SceneProps) {
   const level = 0.48 + look.brightness * 0.0075
   const keyLight = new THREE.Color('#9bd6ff').lerp(new THREE.Color('#ffd4a0'), look.warmth / 100)
   const locations = useRef<Location[]>([])
-  // Keep the near hands inside the lip of the rail, even when the camera tips.
-  function insideRail(seat: HTMLElement | null, x: number, y: number) {
-    if (!seat) return { x, y }
-    const slot = seat.dataset.position
-    if (!tall) {
-      if (slot === 's1' || slot === 's8') y = -height * 0.176
-      if (slot === 's0') y = -height * 0.192
-      if (slot === 's3' || slot === 's6') x += Math.sign(x) * -0.12
-      if (slot === 's4' || slot === 's5') y = height * 0.235
-    } else {
-      if (slot === 's4' || slot === 's5') y = height * 0.316
-      if (slot === 's1' || slot === 's8') {
-        x += slot === 's1' ? 0.61 : -0.61
-        y = -height * 0.178
-      }
-      if (slot === 's2' || slot === 's7') y = -height * 0.081
-    }
-    return { x, y }
-  }
   useLayoutEffect(() => {
     if (!ring.current) return
     const area = ring.current.getBoundingClientRect()
@@ -210,16 +199,18 @@ function Scene({ ring, top, count, round, timeline, look }: SceneProps) {
     locations.current = nodes.map((node) => {
       const rect = node.getBoundingClientRect()
       const seat = node.closest<HTMLElement>('.seat')
+      const hangs = /^s[3-6]$/.test(seat?.dataset.position ?? '')
       const front = node.dataset.value
       if (front && !maps.faces.has(front)) maps.faces.set(front, cardTexture(Number(front)))
       return {
-        ...insideRail(
-          seat,
-          ((rect.left + rect.right) / 2 - area.left) * units - 6,
-          height / 2 - ((rect.top + rect.bottom) / 2 - area.top) * units
-        ),
+        x: ((rect.left + rect.right) / 2 - area.left) * units - 6,
+        y: height / 2 - ((rect.top + rect.bottom) / 2 - area.top) * units,
         width: node.offsetWidth * units,
-        tilt: seat ? (node === node.parentElement?.firstElementChild ? 0.085 : -0.085) : 0,
+        seated: !!seat,
+        // A hand fans out away from its pill, up or down.
+        tilt: seat ? (node === node.parentElement?.firstElementChild ? 0.085 : -0.085) * (hangs ? -1 : 1) : 0,
+        // Another player's hand slides out from behind the pill as it turns over.
+        tucked: seat && !node.closest('.own') ? node.offsetHeight * units * TUCK * (hangs ? 1 : -1) : 0,
         map: front ? maps.faces.get(front) : undefined,
         order: Number(node.dataset.order ?? 0),
         moving: node.dataset.motion,
@@ -250,7 +241,7 @@ function Scene({ ring, top, count, round, timeline, look }: SceneProps) {
     const near = project(0, -height * (tall ? 0.41 : 0.35), 0.16, view)[1]
     table.current.position.y = (near + far) / 2
     table.current.scale.y = (far - near) / (tall ? 17 : 7.8)
-    const [dx, dy] = project(tall ? 0 : -2.78, tall ? height * 0.228 : 0.18, 0, view)
+    const [dx, dy] = project(tall ? 0 : -2.78, tall ? height * 0.29 : 0.18, 0, view)
     deck.current.position.set(dx, dy, tall ? 0.17 : 0.11)
     deck.current.scale.setScalar(tall ? 1.52 : 1)
     const elapsed = (performance.now() - timeline.current.start) / 1000
@@ -258,7 +249,7 @@ function Scene({ ring, top, count, round, timeline, look }: SceneProps) {
       const group = cards.current.children[i]
       if (!group) continue
       const [shadow, card] = group.children as [THREE.Mesh, THREE.Mesh]
-      const { order, x, y, width, tilt, map, moving, dim, win } = item
+      const { order, x, y, width, seated, tilt, tucked, map, moving, dim, win } = item
       const flip = moving === 'flip'
       const progress =
         reduced || !moving ? 1 : clamp((elapsed - order * timeline.current.spacing) / timeline.current.duration)
@@ -267,7 +258,7 @@ function Scene({ ring, top, count, round, timeline, look }: SceneProps) {
       if (!group.visible) continue
       const t = ease(progress),
         flight = flip ? 1 : t
-      const [tx, ty, tz, k] = project(x, y, 0.024 + (i % 2) * 0.009 + (win ? 0.07 : 0), view)
+      const [tx, ty, tz, k] = project(x, y + (flip ? tucked * (1 - t) : 0), (seated ? HAND_HEIGHT : 0.024) + (i % 2) * 0.009 + (win ? 0.07 : 0), view)
       const arc = Math.sin(progress * Math.PI)
       const px = dx + (tx - dx) * flight,
         py = dy + (ty - dy) * flight
@@ -285,7 +276,8 @@ function Scene({ ring, top, count, round, timeline, look }: SceneProps) {
       material.color.copy(dim ? DIM : WHITE)
       const backFace = card.children[0] as THREE.Mesh | undefined
       if (backFace) (backFace.material as THREE.MeshBasicMaterial).map = back
-      shadow.position.set(px + 0.05 * pz, py - 0.1 * pz, 0.008)
+      const floor = seated ? (HAND_HEIGHT - 0.016) * flight : 0
+      shadow.position.set(px + 0.05 * (pz - floor), py - 0.1 * (pz - floor), floor + 0.008)
       shadow.rotation.z = tilt * flight
       shadow.scale.set(width3 * 1.2, length * 1.19, 1)
       ;(shadow.material as THREE.MeshBasicMaterial).opacity = 0.43 - arc * 0.31
