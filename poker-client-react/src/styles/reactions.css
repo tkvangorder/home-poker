@@ -189,7 +189,7 @@
   border-radius: 50%;
   height: 100%;
   background: radial-gradient(#693f26, #211122);
-  font-size: 4.4cqw;
+  font-size: 3.4cqw;
   animation: popIn 0.33s ease-out;
 }
 .throwTarget {
@@ -272,7 +272,7 @@
 }
 @container (aspect-ratio < 6/5) {
   .portraitEmote {
-    font-size: min(9cqw, 5.5cqh);
+    font-size: 7.6cqw;
   }
   .reactionAnchor {
     width: clamp(34px, 9cqw, 48px);

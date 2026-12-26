@@ -29,27 +29,44 @@
 .cloth:before{content:'';inset:0;background:url(/media/grain.svg);opacity:.43;mix-blend-mode:soft-light}
 .cloth:after{content:'';inset:2.25cqw;border:1px solid #fdefa449;box-shadow:0 0 0 4px #05281b26}
 .seat,.centerpiece{position:absolute;text-align:center;transform:translate(-50%,-50%)}
-.s0{left:50%;top:89%}
-.s1{left:24%;top:84%}
-.s2{left:8%;top:56%}
+/* A seat is a pill: the portrait at its outer end, then the name and stack. The hand comes out
+   from behind it toward the middle of the table (up from the near seats, down from the far
+   ones), and the bet lies just past the hand. All three are placed from the same measures. */
+.ring>*{
+ --pill-w:14.5cqw;--pill-h:max(4.7cqw,32px);
+ --card:3.9cqw;--card-h:calc(var(--card)/.73);
+ --peek:.5; /* how much of a face-down card shows */
+ --out:-1; /* which way the hand comes out: -1 up, 1 down */
+ --in:1; /* which way the middle is: 1 right, -1 left */
+}
+.s0{left:50%;top:90%}
+.s1{left:25%;top:84%}
+.s2{left:8.5%;top:58%}
 .s3{left:14%;top:25%}
-.s4{left:37%;top:12%}
-.s5{left:63%;top:12%}
+.s4{left:36%;top:11%}
+.s5{left:64%;top:11%}
 .s6{left:86%;top:25%}
-.s7{left:92%;top:56%}
-.s8{left:76%;top:84%}
-.seat{width:12cqw;filter:drop-shadow(0 4px 4px #0008)}
-.portrait{border-radius:50%;background:var(--metal);padding:.25cqw;width:6.45cqw;aspect-ratio:1;margin:0 auto;position:relative}
+.s7{left:91.5%;top:58%}
+.s8{left:75%;top:84%}
+.ring>:is(.s3,.s4,.s5,.s6){--out:1}
+.ring>:is(.s5,.s6,.s7,.s8){--in:-1}
+.ring>.s0{--card:4.8cqw;--peek:1.05}
+.seat{width:var(--pill-w);filter:drop-shadow(0 4px 4px #0008)}
+.seat.vacant{width:12cqw}
+.portrait{position:absolute;z-index:1;left:0;top:0;height:var(--pill-h);aspect-ratio:1;border-radius:50%;background:var(--metal);padding:.25cqw}
 .portrait .avatar{width:100%;height:100%;margin:0;border:.16cqw solid #2a1711;display:block}
-.portrait i{font:bold max(10px,1cqw) system-ui;color:#0a2925;background:#7befbb;position:absolute;bottom:18%;right:-4%;border:2px solid #13342b;width:max(17px,1.65cqw);aspect-ratio:1;border-radius:50%;display:grid;place-items:center}
-.plate{position:relative;width:100%;border-radius:1.2cqw;border:1px solid #aa8253;margin-top:-.86cqw;padding:.33cqw .6cqw;background:linear-gradient(#2d2631,#0d0c14);box-shadow:inset 0 1px #fff2;font:600 clamp(11px,1.2cqw,19px)/1.25 system-ui}
-.plate b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.plate span{font-size:.9em;color:#ffda85;font-variant-numeric:tabular-nums}
+.portrait i{font:bold max(10px,1cqw) system-ui;color:#0a2925;background:#7befbb;position:absolute;z-index:1;bottom:-6%;right:-10%;border:2px solid #13342b;width:max(17px,1.65cqw);aspect-ratio:1;border-radius:50%;display:grid;place-items:center}
+.plate{position:relative;width:100%;height:var(--pill-h);display:grid;grid-template-columns:minmax(0,1fr);align-content:center;border-radius:calc(var(--pill-h)/2);border:1px solid #aa8253;padding:0 1.1cqw 0 calc(var(--pill-h) + .6cqw);background:linear-gradient(#2d2631,#0d0c14);box-shadow:inset 0 1px #fff2;font:600 clamp(11px,1.2cqw,19px)/1.25 system-ui}
+:is(.s5,.s6,.s7,.s8) .portrait{left:auto;right:0}
+:is(.s5,.s6,.s7,.s8) .portrait i{right:auto;left:-10%}
+:is(.s5,.s6,.s7,.s8) .plate{padding:0 calc(var(--pill-h) + .6cqw) 0 1.1cqw}
+.plate b{min-width:0;white-space:nowrap}
+.plate .name{overflow:hidden;text-overflow:ellipsis}
+.plate .stack{white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:.9em;color:#ffda85;font-variant-numeric:tabular-nums}
 .s0 .plate{border-color:var(--light);background:linear-gradient(#16423c,#042723)}
-.s0 small{position:absolute;top:30%;right:3%;font:bold max(8px,.78cqw) system-ui;color:#1d1206;background:var(--light);padding:2px 5px;border-radius:5px;letter-spacing:.06em}
+.s0 small{flex:none;font:bold max(8px,.78cqw)/1.2 system-ui;color:#1d1206;background:var(--light);padding:1px 5px;border-radius:5px;letter-spacing:.06em}
 .winner .plate,.winner .portrait{box-shadow:0 0 1.8cqw #ffc13cbf;border-color:#ffdf83}
-.winner i{top:-25%;left:50%;transform:translateX(-50%);width:2.6cqw;height:2.6cqw;background:#ffda72;border-color:#805120;color:#78420c}
-.s0.winner i{left:2%;top:12%}
+:is(.s0,.s1,.s2,.s3,.s4,.s5,.s6,.s7,.s8).winner i{top:-22%;bottom:auto;right:auto;left:50%;transform:translateX(-50%);width:2.6cqw;height:2.6cqw;background:#ffda72;border-color:#805120;color:#78420c}
 .winner i svg{width:75%;height:75%}
 .vacant{font-size:clamp(11px,1.2cqw,18px);color:#efe2c2}
 .vacant span{width:5cqw;aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:#080a0dd9;border:1px dashed #dfc397;margin:0 auto 5px;font-size:2cqw}
@@ -71,17 +88,12 @@
 .front em{font:normal calc(var(--w)*.62)/1 Georgia}
 .back{background:repeating-linear-gradient(45deg,#ffdb810e 0 2px,#0002 2px 4px),#412045;border:2px solid #f8da99;box-shadow:inset 0 0 0 2px #471d38,inset 0 0 0 3px #deb462,0 2px 4px #0006}
 .back svg{color:#ffe19d;width:calc(var(--w)*.48);height:auto}
-.seat .cards{--w:3.05cqw;position:absolute;margin:0;transform:translate(-50%,-50%);gap:.22cqw}
-.seat .card:first-child{transform:rotate(-7deg)}
-.seat .card:last-child{transform:rotate(7deg)}
-.seat .back:last-child{margin-left:-1.15cqw}
-.s1 .cards,.s3 .cards{left:129%;top:25%}
-.s8 .cards,.s6 .cards{left:-29%;top:25%}
-.s3 .cards,.s6 .cards{top:89%}
-.s2 .cards{left:136%;top:48%}
-.s7 .cards{left:-36%;top:48%}
-.s4 .cards,.s5 .cards{left:50%;top:129%}
-.s0 .cards{--w:5.75cqw;left:50%;top:-48%;gap:.5cqw}
+/* The hand's centre is half a pill and the showing part of a card away from the pill's. */
+.seat .cards{--w:var(--card);position:absolute;margin:0;left:50%;top:calc(50% + var(--out)*(var(--pill-h)/2 + (var(--peek) - .5)*var(--card-h)));transform:translate(-50%,-50%);gap:.22cqw}
+.seat .cards.open{--peek:1.05}
+.seat .card:first-child{transform:rotate(calc(var(--out)*7deg))}
+.seat .card:last-child{transform:rotate(calc(var(--out)*-7deg))}
+.s0 .cards{gap:.5cqw}
 .s0 .card{box-shadow:0 0 0 1px #ffd579,0 .3cqw .6cqw #0007}
 .controls{padding-bottom: max(18px,env(safe-area-inset-bottom))}
 .controls .advance{justify-content:center;border:1px solid #ffe4a8;color:#2c1608;background:linear-gradient(#ffe39b,#e9a343);box-shadow:0 3px #85521c,0 3px 25px #ffad433d;font-weight:800;font-size:16px;min-width:235px;padding:15px 28px}
@@ -121,21 +133,22 @@
  .cushion{inset:1.4cqw}
  .brass{inset:3.2cqw}
  .cloth{inset:.6cqw}
- .seat{width:22cqw}
- .s0{top:91%}
- .s1,.s8{top:78%}
- .s1{left:17%}.s8{left:83%}
- .s2,.s7{top:58%}
- .s2,.s3{left:12.5%}.s6,.s7{left:87.5%}
+ .ring>*{--pill-w:31cqw;--pill-h:max(11cqw,34px);--card:7.6cqw}
+ .ring>.s0{--card:14cqw}
+ .seat.vacant{width:22cqw}
+ .s0{top:92%}
+ .s1,.s8{top:80%}
+ .s1,.s2,.s3{left:16.5%}.s6,.s7,.s8{left:83.5%}
+ .s2,.s7{top:62.5%}
  .s3,.s6{top:26%}
- .s4,.s5{top:10%}
- .s4{left:25%}.s5{left:75%}
- .portrait{width:min(13cqw,8cqh);padding:.55cqw}
+ .s4,.s5{top:8.5%}
+ .s4{left:27%}.s5{left:73%}
+ .portrait{padding:.55cqw}
  .portrait i{width:4cqw;font-size:2.5cqw}
- .winner i{width:6cqw;height:6cqw}
- .plate{font-size:clamp(10px,2.9cqw,16px);margin-top:-1.7cqw;padding:.7cqw;border-radius:2cqw}
+ :is(.s0,.s1,.s2,.s3,.s4,.s5,.s6,.s7,.s8).winner i{width:5cqw;height:5cqw}
+ .plate{font-size:clamp(10px,2.9cqw,16px)}
  .vacant span{width:10cqw;font-size:5cqw}
- .centerpiece{top:42%;width:85%}
+ .centerpiece{top:40%;width:85%}
  .emblem svg{width:5cqw;height:5cqw}
  .emblem:before,.emblem:after{width:12cqw}
  .waiting .emblem svg{width:8cqw;height:8cqw}
@@ -144,17 +157,13 @@
  .announcement{font-size:4cqw}
  .subline{font-size:2.65cqw}
  .cards{--w:13cqw;gap:1cqw;margin:1.5cqw auto}
- .seat .cards{--w:6.1cqw;gap:.5cqw}
- .s0 .cards{--w:14cqw;top:-57%;gap:1.6cqw}
- .s1 .cards,.s3 .cards{left:130%}
- .s8 .cards,.s6 .cards{left:-30%}
- .s3 .cards,.s6 .cards{top:45%}
- .s4 .cards,.s5 .cards{top:70%}
- .s4 .cards{left:130%}.s5 .cards{left:-30%}
- .s1 .cards,.s8 .cards{top:-24%;left:50%}
- .s0 small{right:-12%}
- .seat .back:last-child{margin-left:-2cqw}
+ .seat .cards{gap:.5cqw}
+ .s0 .cards{gap:1.6cqw}
  .back{border-width:1px}
+}
+@container (aspect-ratio < 6/5) and (max-height:480px){
+ .plate{font-size:9px;padding-right:.8cqw}
+ .ring>*{--pill-h:11cqw}
 }
 @media(max-height:570px) and (orientation:landscape){
  .hud,.controls{padding:5px 10px}
@@ -163,12 +172,10 @@
  .controls .advance{font-size:13px;padding:9px}
  .salon{min-height:365px}
  .ring{width:min(97cqw,173cqh)}
+ .ring>*{--pill-h:4.7cqw}
  .plate{font-size:9px}
  .subline{font-size:8px}
  .portrait i{width:12px;font-size:7px}
-}
-@container (aspect-ratio < 6/5){
- .s1.winner i,.s8.winner i{top:25%;left:0}
 }
 @media(max-width:365px){
  .hud{padding-inline:6px}
@@ -185,14 +192,6 @@
 .mixer input{display:block;padding:0;width:100%;accent-color:var(--light);margin:10px 0 24px}
 .mixer label{color:#f3e5d2;font-size:15px}
 .controls .advance:disabled{opacity:.7;cursor:wait}
-@container (aspect-ratio >= 6/5){
- .angled .s3{left:17%}
- .angled .s6{left:83%}
- .angled .s3 .cards{left:124%;top:112%}
- .angled .s6 .cards{left:-24%;top:112%}
- .angled .s1 .cards,.angled .s8 .cards{top:9%}
- .model .s4 .cards,.model .s5 .cards{top:139%}
-}
 @media(max-width:365px){
  .viewTools,.preferences{gap:2px}
  .hud button{padding:5px}

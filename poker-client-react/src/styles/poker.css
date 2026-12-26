@@ -36,7 +36,9 @@
   100% { stroke-dashoffset: 100; stroke: #ff6a4a; }
 }
 .badge {
-  position: absolute; left: 50%; top: 100%; transform: translate(-50%, 18%);
+  position: absolute; left: 50%; transform: translateX(-50%); z-index: 2;
+  /* On the far edge of the pill from the cards, as is the name of a shown hand. */
+  top: calc(50% - var(--out) * var(--pill-h) * .62 - .7em);
   padding: .15cqw .7cqw; border-radius: 1cqw; white-space: nowrap;
   font: 800 max(9px, .82cqw)/1.35 system-ui; letter-spacing: .04em; text-transform: uppercase;
   color: #241507; background: linear-gradient(#ffe39b, #e9a343); box-shadow: 0 2px 6px #0008;
@@ -47,13 +49,12 @@
 .badge.badge-call { color: #e4f3ff; background: #285a8a; }
 .badge.badge-all { color: #fff; background: linear-gradient(#ff7a5c, #c0352a); }
 .badge.badge-away, .badge.badge-next { color: #e9dccb; background: #2b2633; border: 1px solid #8c7457; }
-@keyframes badgeIn { from { transform: translate(-50%, 18%) scale(.6); opacity: 0; } }
+@keyframes badgeIn { from { scale: .6; opacity: 0; } }
 .handName {
-  position: absolute; left: 50%; bottom: calc(100% + .4cqw); transform: translateX(-50%);
+  position: absolute; left: 50%; top: calc(50% - var(--out) * var(--pill-h) * .72 - .85em); transform: translateX(-50%); z-index: 2;
   white-space: nowrap; padding: .2cqw .7cqw; border-radius: .8cqw;
   font: 700 max(9px, .85cqw) system-ui; color: #ffe7ad; background: #120d14e6; border: 1px solid #a8824f;
 }
-.s0 .handName { bottom: auto; top: -78%; }
 .seat .cards.own .card { cursor: default; }
 .seat .cards.own button.card { cursor: pointer; border: 0; padding: 0; }
 .seat .cards.own button.card:hover { outline: 2px solid var(--light); }
@@ -73,7 +74,7 @@
 /* ---------- the player's own cards that the table can see ---------- */
 .card.shown { position: relative; }
 .shownTag {
-  position: absolute; left: 50%; bottom: 0; transform: translate(-50%, 55%); z-index: 1; white-space: nowrap;
+  position: absolute; left: 50%; top: 0; transform: translate(-50%, -55%); z-index: 1; white-space: nowrap;
   padding: .12em .6em; border-radius: 1em; font: 800 max(9px, calc(var(--w) * .19))/1.3 system-ui;
   letter-spacing: .06em; text-transform: uppercase; color: #06231c; background: #7befbb; border: 1px solid #13342b;
   box-shadow: 0 2px 5px #0009; animation: badgeIn .3s cubic-bezier(.2, 1.5, .4, 1) backwards;
@@ -84,11 +85,26 @@
 @media (prefers-reduced-motion: reduce) { .shownTag { animation: none; } }
 
 /* ---------- chips and the button ---------- */
-.bet, .dealerButton { position: absolute; transform: translate(-50%, -50%); pointer-events: none; z-index: 2; }
-.bet { display: flex; align-items: center; gap: .35cqw; }
+/* Both take their seat's place class (.s0 to .s8) and are moved off it: the bet past the hand, on
+   the side of the table's middle, and the button beside the hand on the other side. */
+.bet, .dealerButton {
+  --edge: calc(var(--pill-h) / 2); --beside: calc(var(--card) + 1cqw);
+  position: absolute; transform: translate(-50%, -50%); pointer-events: none; z-index: 2;
+}
+.bet {
+  display: flex; align-items: center; gap: .35cqw; white-space: nowrap;
+  margin-top: calc(var(--out) * (var(--edge) + var(--peek) * var(--card-h) + 1.7cqw));
+  margin-left: calc(var(--in) * 1.5cqw);
+}
+/* The seats at the sides have the middle beside them: the bet starts there and grows inward. */
+.bet:is(.s2, .s3) { margin-left: var(--beside); transform: translate(0, -50%); }
+.bet:is(.s6, .s7) { margin-left: calc(-1 * var(--beside)); transform: translate(-100%, -50%); }
+.bet:is(.s2, .s3, .s6, .s7) { margin-top: calc(var(--out) * (var(--edge) + 1.8cqw)); }
+.bet.s0 { margin-left: 0; }
+.dealerButton { margin-left: calc(var(--in) * -1 * (var(--beside) + .8cqw)); margin-top: calc(var(--out) * (var(--edge) + 1.1cqw)); }
 .bet span {
-  font: 800 max(10px, .95cqw) system-ui; color: #fff4dc; text-shadow: 0 1px 3px #000;
-  padding: .1cqw .55cqw; border-radius: 1cqw; background: #0a0a0db0;
+  font: 800 max(11px, 1.1cqw) system-ui; color: #fff4dc; text-shadow: 0 1px 3px #000;
+  padding: .1cqw .55cqw; border-radius: 1cqw; background: #0a0a0dd0;
 }
 .chipStack { position: relative; display: inline-block; width: max(16px, 1.55cqw); height: max(16px, 1.55cqw); }
 .chipStack i {
@@ -107,7 +123,7 @@
   font: 900 max(10px, 1cqw) Georgia; color: #2a1a0c;
   background: radial-gradient(circle at 35% 30%, #fff, #e9dfc6 60%, #b9a77f);
   box-shadow: 0 2px 0 #8d7a52, 0 3px 7px #000a;
-  transition: left .5s ease, top .5s ease;
+  transition: left .5s ease, top .5s ease, margin .5s ease;
 }
 
 /* ---------- pot ---------- */
@@ -125,6 +141,8 @@
   margin-top: .2cqw;
 }
 .pot em { flex-basis: 100%; font: 600 max(9px, .85cqw) system-ui; color: #d1eee1; font-style: normal; }
+/* On a wide table the side pots share the pot's line, which leaves room for the player's own bet below. */
+@container (aspect-ratio >= 6/5) { .pot em { flex-basis: auto; } }
 .centerpiece .cards { position: relative; z-index: 1; }
 
 /* ---------- the bar under the table ---------- */
@@ -241,7 +259,21 @@ button.danger { color: #fff; background: #a3302b; border-color: #ff9f8a; }
   .dealerButton { width: max(18px, 4.6cqw); font-size: max(10px, 2.4cqw); }
   .pot { font-size: max(11px, 3cqw); }
   .potTotal { font-size: max(11px, 2.8cqw); padding: .5cqw 2.6cqw; border-radius: 4cqw; }
-  .handName { font-size: max(9px, 2.2cqw); }
+  .handName { font-size: max(9px, 2.2cqw); top: calc(50% - var(--out) * var(--pill-h) * .64 - .85em); }
+  .bet { gap: .8cqw; margin-top: calc(var(--out) * (var(--edge) + var(--peek) * var(--card-h) + 3cqw)); }
+  .bet:is(.s3, .s6) { margin-top: calc(var(--out) * (var(--edge) + 2.6cqw)); }
+  /* Beside the pill rather than the hand, which is level with the pot. */
+  .bet:is(.s2, .s7) { margin-top: 0; }
+  .bet.s2 { margin-left: calc(var(--pill-w) / 2 + .8cqw); }
+  .bet.s7 { margin-left: calc(var(--pill-w) / -2 - .8cqw); }
+  .bet.s0 { margin-top: calc(-1 * (var(--edge) + var(--peek) * var(--card-h) + 3.5cqw)); }
+}
+/* A very small table: the text is at its smallest, so what is said elsewhere goes. */
+@container (aspect-ratio < 6/5) and (max-height: 480px) {
+  .badge { font-size: 8px; }
+  .bet span { font-size: 9px; }
+  .bet .chipStack, .plate small, .pot em { display: none; }
+  .potTotal { font-size: 9px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .badge, .countdown.urgent, .salon .notice { animation: none; }
@@ -470,7 +502,7 @@ button.danger { color: #fff; background: #a3302b; border-color: #ff9f8a; }
 .s1 .playerDetails, .s2 .playerDetails, .s3 .playerDetails, .s4 .playerDetails { left: 0; transform: none; }
 .s5 .playerDetails, .s6 .playerDetails, .s7 .playerDetails, .s8 .playerDetails { left: auto; right: 0; transform: none; }
 /* No room above the top seats. */
-.s4 .playerDetails, .s5 .playerDetails { bottom: auto; top: calc(100% + 6px); }
+.s3 .playerDetails, .s4 .playerDetails, .s5 .playerDetails, .s6 .playerDetails { bottom: auto; top: calc(100% + 6px); }
 .plate:is(:hover, :focus-visible) + .playerDetails { visibility: visible; opacity: 1; }
 /* Each seat is its own stacking context: lift it over its neighbours, the bets and the board. */
 .seat:has(.plate:is(:hover, :focus-visible)) { z-index: 13; }
