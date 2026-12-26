@@ -61,7 +61,8 @@ function seat(p: Player | null, extra: Partial<Seat> = {}): Seat {
   }
 }
 
-function tableSnapshot(seats: Seat[], extra: Partial<Table> = {}, streamSeq = 20): GameEvent {
+function tableSnapshot(seats: Seat[], extra: Partial<Table> = {}, streamSeq = 20, dealtIn?: number[]): GameEvent {
+  const seatsWithCards = dealtIn ?? seats.flatMap((s, i) => (s.cards?.length ? [i + 1] : []))
   const padded = [...seats]
   while (padded.length < 9) padded.push(seat(null))
   return {
@@ -70,6 +71,7 @@ function tableSnapshot(seats: Seat[], extra: Partial<Table> = {}, streamSeq = 20
     userId: 'alice',
     gameId: GAME,
     streamSeq,
+    seatsWithCards,
     table: {
       id: TABLE,
       seats: padded,
@@ -134,6 +136,54 @@ describe('snapshots', () => {
     expect(table.cards[2][1].showCard).toBe(false)
     expect(table.callAmount).toBe(0)
     expect(seatViews(state, table)[2].status).toBe('TO_ACT')
+  })
+})
+
+describe('watching a hand', () => {
+  const alice = player('alice', 1000)
+  const bob = player('bob', 1000)
+  const carol = player('carol', 1000)
+  const FACE_DOWN_HAND = [expect.objectContaining({ showCard: false }), expect.objectContaining({ showCard: false })]
+
+  it('shows face-down hands and the board when joining mid-hand', () => {
+    const { state } = run([
+      snapshot([alice, bob, carol]),
+      tableSnapshot(
+        [seat(alice), seat(bob, { status: 'FOLDED' }), seat(carol, { status: 'JOINED_WAITING' })],
+        { handPhase: 'FLOP_BETTING', communityCards: [ace, king, ace] },
+        20,
+        [1, 2]
+      ),
+    ])
+    const table = state.tables[TABLE]
+    expect(table.cards[1]).toEqual(FACE_DOWN_HAND)
+    expect(table.cards[2]).toEqual(FACE_DOWN_HAND)
+    expect(table.cards[3]).toBeUndefined()
+    expect(table.communityCards).toEqual([ace, king, ace])
+  })
+
+  it('sees who is dealt in to a new hand without being sent any hole cards', () => {
+    const { state } = run([
+      snapshot([alice, bob, carol]),
+      tableSnapshot([seat(alice), seat(bob), seat(carol)], { handPhase: 'PREDEAL' }),
+      tableEvent(21, {
+        eventType: 'hand-started',
+        handNumber: 4,
+        dealerPosition: 1,
+        smallBlindPosition: 1,
+        bigBlindPosition: 2,
+        smallBlindAmount: 25,
+        bigBlindAmount: 50,
+        currentBet: 50,
+        minimumRaise: 50,
+        seats: [summary(1, 'alice', 975, 25), summary(2, 'bob', 950, 50), { ...summary(3, 'carol', 1000), status: 'WAITING' }],
+      } as never),
+      tableEvent(22, { eventType: 'hand-phase-changed', oldPhase: 'DEAL', newPhase: 'PRE_FLOP_BETTING' } as never),
+    ])
+    const { cards } = state.tables[TABLE]
+    expect(cards[1]).toEqual(FACE_DOWN_HAND)
+    expect(cards[2]).toEqual(FACE_DOWN_HAND)
+    expect(cards[3]).toBeUndefined()
   })
 })
 

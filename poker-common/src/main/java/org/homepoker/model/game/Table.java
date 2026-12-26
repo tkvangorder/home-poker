@@ -14,7 +14,7 @@ import java.util.List;
  * A table represents the state of a poker table at a given point in time.
  */
 @Data
-@Builder
+@Builder(toBuilder = true)
 @Accessors(fluent = true)
 public final class Table {
   @JsonProperty

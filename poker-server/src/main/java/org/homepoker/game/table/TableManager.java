@@ -10,7 +10,6 @@ import org.homepoker.model.event.table.ItemThrown;
 import org.homepoker.model.event.table.PlayerEmoted;
 import org.homepoker.model.event.user.TableSnapshot;
 import org.homepoker.lib.exception.ValidationException;
-import org.homepoker.lib.util.ListUtils;
 import org.homepoker.model.game.Game;
 import org.homepoker.model.game.Seat;
 import org.homepoker.model.game.Seat.SeatCard;
@@ -20,6 +19,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -70,7 +70,8 @@ public abstract class TableManager<T extends Game<T>> {
 
     switch (command) {
       case GetTableState c -> gameContext.queueEvent(new TableSnapshot(
-          Instant.now(), c.user().id(), c.gameId(), sanitizeTable(table, c.user().id()), currentStreamSeq()));
+          Instant.now(), c.user().id(), c.gameId(), sanitizeTable(table, c.user().id()),
+          seatsWithCards(table), currentStreamSeq()));
       case SendEmote c -> sendEmote(c, game, gameContext, Instant.now());
       case ThrowItem c -> throwItem(c, game, gameContext, Instant.now());
       default ->
@@ -165,17 +166,50 @@ public abstract class TableManager<T extends Game<T>> {
   }
 
   /**
-   * Creates a copy of the table as one user may see it. Their own seat is untouched. Every
+   * The 1-indexed positions of the seats that hold hole cards, folded hands included. Who was
+   * dealt in is public; what they were dealt is not, so this returns positions only.
+   */
+  static List<Integer> seatsWithCards(Table table) {
+    List<Integer> positions = new ArrayList<>();
+    for (int position = 1; position <= table.numberOfSeats(); position++) {
+      Seat seat = table.seatAt(position);
+      if (seat.player() != null && seat.cards() != null && !seat.cards().isEmpty()) {
+        positions.add(position);
+      }
+    }
+    return List.copyOf(positions);
+  }
+
+  /**
+   * Creates a copy of the table as one user may see it. Their own seat keeps everything. Every
    * other seat loses its pending intent and every hole card that has not been turned face
    * up ({@link SeatCard#showCard()}): a hidden card is dropped from the list, never blanked,
    * and a seat with nothing face up has {@code cards == null}.
+   * <p>
+   * The table and every seat are always copied, never shared. Events are serialized at the end
+   * of the tick, after the table has moved on: a shared seat would go out with whatever was
+   * dealt to it in the meantime. Do not use the {@code with} methods here, since they return
+   * the same object when the value does not change.
    */
   static Table sanitizeTable(Table table, String userId) {
-    return table.withSeats(ListUtils.map(table.seats(), seat ->
-        seat.userLoginId() != null && userId.equals(seat.userLoginId())
-            ? seat
-            : seat.withCards(faceUpCards(seat.cards())).withPendingIntent(null)
-    ));
+    List<Seat> seats = new ArrayList<>();
+    for (Seat seat : table.seats()) {
+      boolean own = userId.equals(seat.userLoginId());
+      seats.add(seat.toBuilder()
+          .cards(own ? copyOf(seat.cards()) : faceUpCards(seat.cards()))
+          .pendingIntent(own ? seat.pendingIntent() : null)
+          .build());
+    }
+    return table.toBuilder()
+        .seats(seats)
+        .communityCards(new ArrayList<>(table.communityCards()))
+        .pots(new ArrayList<>(table.pots()))
+        .build();
+  }
+
+  @Nullable
+  private static List<SeatCard> copyOf(@Nullable List<SeatCard> cards) {
+    return cards == null ? null : new ArrayList<>(cards);
   }
 
   @Nullable

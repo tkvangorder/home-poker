@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Choreographer, type CardSlot } from '../table/choreography'
 import { betOptions, betOrRaise, betStep, checkOrCall, potSized, stepBet, type BetOptions } from './betting'
 import { buyInPrompt, shouldGiveUpSeat } from './buyIn'
-import { cardIndex, cardParts, handName } from './cards'
+import { cardIndex, cardParts, FACE_DOWN, handName, isKnown } from './cards'
 import { formatAmount, formatBlinds, formatMoney, parseAmount, parseDollars, toAmountText } from './money'
 import { addHints, HINT_LIFE, liveHints } from './chatHints'
 import type { LogEntry } from './reducer'
@@ -247,5 +247,12 @@ describe('payouts', () => {
         { userId: 'b', seatPosition: 2, amount: 100 },
       ])
     ).toEqual([11, 4])
+  })
+})
+
+describe('face-down stand-ins', () => {
+  it('are never drawn face up, not even at our own seat', () => {
+    expect(isKnown(FACE_DOWN, true)).toBe(false)
+    expect(isKnown(FACE_DOWN, false)).toBe(false)
   })
 })

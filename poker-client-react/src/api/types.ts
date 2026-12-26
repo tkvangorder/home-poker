@@ -343,7 +343,7 @@ export type GameEvent =
       /** By user ID; absent unless this user is an admin. */
       contacts?: Record<string, PlayerContact>
     })
-  | (Base<'table-snapshot'> & { userId: string; gameId: string; table: Table; streamSeq: number })
+  | (Base<'table-snapshot'> & { userId: string; gameId: string; table: Table; seatsWithCards: number[]; streamSeq: number })
   | (Base<'profile-pictures'> & { userId: string; gameId: string; pictureFileIds: Record<string, string> })
   | (Base<'system-error'> & { message: string })
 

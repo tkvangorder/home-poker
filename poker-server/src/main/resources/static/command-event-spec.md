@@ -788,6 +788,8 @@ A new hand has begun. Carries a full seat snapshot so clients can render the tab
 
 **Emission order around blinds:** `BlindPosted(SMALL)` → `BlindPosted(BIG)` → `HandStarted` → `HoleCardsDealt` (per player, user-targeted) → `HandPhaseChanged(PRE_FLOP_BETTING)` → `ActionOnPlayer`. The `seats[]` snapshot in `HandStarted` reflects post-blind chip counts; the two `BlindPosted` events are the authoritative transaction record for the chips that moved.
 
+**Watching the deal:** `HoleCardsDealt` reaches only the players who were dealt in. Everyone else (watchers, and players waiting for the next hand) can draw two face-down cards at every seat in `HandStarted.seats` whose status is not `WAITING`.
+
 ---
 
 #### BlindPosted
@@ -1111,6 +1113,7 @@ A snapshot of a specific table's state, sent in response to a `GetTableState` co
 | `userId`    | String  | Requesting player ID                                                                              |
 | `gameId`    | String  | Game ID                                                                                           |
 | `table`     | Table   | Full table state (sanitized)                                                                      |
+| `seatsWithCards` | List<Integer> | 1-indexed positions of all seats holding hole cards, folded hands included. Hidden cards are missing from `table`, so use this to draw face-down cards |
 | `streamSeq` | long    | Most recently assigned per-table sequence number. The next broadcast `TableEvent` for this table will be `streamSeq + 1`. |
 
 **eventType:** `table-snapshot`
@@ -1180,7 +1183,7 @@ Each entry in the table's `seats` list represents one seat position.
 |--------------------|----------------|----------|-------------------------------------------------------|
 | `status`           | Seat.Status    | No       | Current seat status                                   |
 | `player`           | Player         | Yes      | The player occupying this seat (null if empty)        |
-| `cards`            | List<SeatCard> | Yes      | Player's hole cards. For another player's seat only the cards turned face up for the table (`showCard = true`) are listed, so the list may hold one card; `null` when none is face up |
+| `cards`            | List<SeatCard> | Yes      | Player's hole cards. For another player's seat only the cards turned face up for the table (`showCard = true`) are listed, so the list may hold one card; `null` when none is face up. `TableSnapshot.seatsWithCards` says which seats hold cards |
 | `action`           | PlayerAction   | Yes      | The player's last action in the current betting round |
 | `currentBetAmount` | int            | No       | Chips the player has bet in the current round         |
 | `isAllIn`          | boolean        | No       | Whether the player is all-in                          |

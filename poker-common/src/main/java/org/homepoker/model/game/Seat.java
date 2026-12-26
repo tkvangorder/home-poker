@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.List;
 
 @Data
-@Builder
+@Builder(toBuilder = true)
 @Accessors(fluent = true)
 public final class Seat {
 

@@ -314,13 +314,7 @@ public class TexasHoldemTableManager<T extends Game<T>> extends TableManager<T> 
     ));
 
     // Collect 1-based positions of all seats that were dealt cards
-    List<Integer> seatsWithCards = new ArrayList<>();
-    for (int pos = 1; pos <= numberOfSeats; pos++) {
-      Seat seat = table.seatAt(pos);
-      if (seat.status() == Seat.Status.ACTIVE && seat.cards() != null && seat.player() != null) {
-        seatsWithCards.add(pos);
-      }
-    }
+    List<Integer> seatsWithCards = seatsWithCards(table);
 
     // Emit HoleCardsDealt per player (includes which other seats have cards for client rendering)
     for (int pos : seatsWithCards) {
