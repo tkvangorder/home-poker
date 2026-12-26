@@ -162,6 +162,16 @@
 .controls .actionBar .advance { min-width: 0; flex: 1.3; }
 .actionBar .call { background: linear-gradient(#2e6b8f, #1b4560); border-color: #7cc0eb; }
 .actionBar .fold { background: linear-gradient(#3b2a31, #1d151b); }
+.preActions .choices label {
+  flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 9px; padding: 14px 12px;
+  border-radius: 25px; font: 700 14px system-ui; color: #e6d8c2; background: #0d0b10d9; border: 1px solid #ac865660; cursor: pointer;
+}
+.preActions .choices label:hover { border-color: var(--light); }
+.preActions .choices label:has(:checked) { color: #ffda93; border-color: #ffcc80; background: #4a3018e6; }
+.preActions .choices label:has(:focus-visible) { outline: 2px solid var(--light); outline-offset: 2px; }
+.preActions input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--light, #ffdc91); }
+.preActions .foldSpace { flex: 1; padding: 0 13px; }
+.preActions .raiseSpace { flex: 1.3; padding: 0 13px; }
 .actionBar button:disabled { opacity: .6; cursor: wait; }
 .actionBar kbd {
   font: 700 10px system-ui; opacity: .55; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; margin-left: 4px;
@@ -246,6 +256,7 @@ button.danger { color: #fff; background: #a3302b; border-color: #ff9f8a; }
 
 @media (max-width: 760px), (max-height: 680px) {
   .actionBar .choices button { padding: 11px 8px; font-size: 13px; }
+  .preActions .choices label { padding: 9px 8px; font-size: 13px; gap: 6px; }
   .actionBar kbd { display: none; }
   .sizing { flex-direction: column; align-items: stretch; gap: 6px; padding: 6px 8px; }
   .sizing .presets { justify-content: space-between; }

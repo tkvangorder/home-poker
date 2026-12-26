@@ -5,6 +5,7 @@ import { buyInPrompt, shouldGiveUpSeat } from '../game/buyIn'
 import { cardIndex, handName, isKnown, sameCard } from '../game/cards'
 import { formatAmount, formatMoney } from '../game/money'
 import { payouts, type Payout } from '../game/payouts'
+import { chosenAction, owed, preAction, standingChoice, waitingToAct, type PreAction } from '../game/preAction'
 import { useTableSettings } from '../game/settings'
 import { describeAction, seatViews, totalPot, viewedTable, type GameState, type SeatView, type TableState } from '../game/reducer'
 import { useGame, usePictures } from '../game/useGame'
@@ -13,6 +14,7 @@ import { arrivalMs, Celebration } from './Celebration'
 import { ChatHints } from './ChatHints'
 import { Choreographer, pacing, type CardSlot } from './choreography'
 import { BuyInDialog, ChatBox, ChatView, HelpPanel, HostPanel, SoundPanel, StandingsPanel, TableSettingsPanel, type PanelName } from './Panels'
+import { PreActionBar } from './PreActionBar'
 import { ProfileDialog } from '../profile/Profile'
 import { ReactionMenu, SymbolArt, useReactions } from './Reactions'
 import { createRoomAudio, type Mix, type RoomAudio } from './roomAudio'
@@ -250,6 +252,12 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
       table && send({ commandId: 'throw-item', tableId: table.tableId, item, targetUserId }),
   })
 
+  // ----- acting ahead of our turn -----
+  const [pre, setPre] = useState<PreAction | null>(null)
+  // The turn an action chosen ahead was sent for: the action bar stays locked until the server
+  // answers, and opens again if it refuses.
+  const [actedTurn, setActedTurn] = useState<string | null>(null)
+
   // ----- sounds and notices from the event stream -----
   const [notice, setNotice] = useState<{ id: number; text: string } | null>(null)
   // The pot being pushed to its winners. Set by the event, not by the state, so joining
@@ -262,10 +270,14 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
         const here = (e: { tableId?: string | null }) => e.tableId != null && e.tableId === viewed?.tableId
         switch (event.eventType) {
           case 'user-message':
-            if (event.severity !== 'INFO') setNotice({ id: Date.now(), text: event.message })
+            if (event.severity !== 'INFO') {
+              setNotice({ id: Date.now(), text: event.message })
+              setActedTurn(null)
+            }
             break
           case 'system-error':
             setNotice({ id: Date.now(), text: event.message || 'The server could not handle that.' })
+            setActedTurn(null)
             break
           case 'player-acted':
             if (here(event) && ['call', 'bet', 'raise'].includes(event.action.type)) {
@@ -342,6 +354,19 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
   const seatedCount = Object.values(game.players).filter((p) => p.tableId != null).length
   const onClock = table?.actionPosition != null ? seats[table.actionPosition] : undefined
   const myTurn = !!table && myPosition != null && table.actionPosition === myPosition && inHand
+  const preChoice = table ? standingChoice(table, pre) : null
+  const turnKey = `${table?.tableId}:${table?.handNumber}:${table?.phase}:${table?.actionDeadline}`
+  useEffect(() => {
+    if (!myTurn || !preChoice || !table || myPosition == null || connection.status !== 'connected') return
+    // Used up: if the action comes around again, the player chooses again.
+    setPre(null)
+    const action = chosenAction(table, myPosition, preChoice)
+    if (send({ commandId: 'player-action-command', tableId: table.tableId, action })) setActedTurn(turnKey)
+  }, [myTurn, preChoice, table, myPosition, connection.status, send, turnKey])
+  useEffect(() => {
+    // The action may have been lost with the connection.
+    if (connection.status !== 'connected') setActedTurn(null)
+  }, [connection.status])
   // Two amounts: everything in play (bets on this street included), and the part of it
   // already swept into the middle when earlier betting rounds closed.
   const potTotal = table ? totalPot(table) : 0
@@ -461,7 +486,7 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
   } else if (reactions.armed) {
     middle = reactions.cancel
   } else if (myTurn && table && myPosition != null) {
-    middle = <ActionBar table={table} position={myPosition} stack={mySeat?.chipCount ?? chips} act={(action) => {
+    middle = <ActionBar table={table} position={myPosition} stack={mySeat?.chipCount ?? chips} acted={actedTurn === turnKey} act={(action) => {
       wake()
       send({ commandId: 'player-action-command', tableId: table.tableId, action })
     }} />
@@ -470,6 +495,17 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
       <button className="advance" onClick={() => send({ commandId: 'im-back' })}>
         I’m back
       </button>
+    )
+  } else if (table && myPosition != null && waitingToAct(table, myPosition)) {
+    const toCall = owed(table, myPosition)
+    middle = (
+      <PreActionBar
+        choice={preChoice}
+        toCall={toCall}
+        allIn={toCall >= (table.seats[myPosition]?.chipCount ?? 0)}
+        money={money}
+        choose={(choice) => setPre(choice && preAction(table, choice))}
+      />
     )
   } else if (prompt !== 'none' && watching) {
     middle = (

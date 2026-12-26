@@ -279,6 +279,15 @@ The seat on the clock has to be findable at a glance from anywhere on the screen
   - *Timer denominator:* the server sends only `actionDeadline`. The client treats the time remaining when it first sees a deadline as 100%. *Open follow-up:* expose `timeToActSeconds` from the server.
 - **When it is the local user's turn** a soft two-note chime plays, the line in the middle of the table reads "Your turn", and the action bar replaces the waiting note under the table.
 
+### Acting ahead of your turn
+
+While a live player waits on others in a betting round, the bar under the table offers checkboxes for what to do when the action reaches them: "Check" alone while they owe nothing, and "Fold" or "Call $X", one ticked at most, once a bet leaves them owing chips. "Check" also shows to a player who has already matched the bet, or has the big blind, since someone may still raise.
+
+- **The choice stays in the browser** until the action reaches the player, and then goes out as an ordinary `PlayerActionCommand`. The server's `PlayerIntent` is not used: it cannot be withdrawn, and a call intent is applied to whatever the bet has become, so a raise just before the turn could cost more than the player agreed to.
+- **A choice remembers the betting it was made against** (`game/preAction.ts`) and lapses when that changes. Each lasts one betting round. Check and call also lapse when the current bet changes; a fold stands through raises.
+- **A ticked "Check" never becomes a fold.** When someone bets, the box is replaced by "Fold" and "Call", both unticked. A choice is used up once it acts, so a player who checked this way and then faces a bet chooses again.
+- **The checkboxes line up with the fold and check/call buttons** (which is why "Check" is not at the far left) that replace them, so a click just as the turn arrives does not land on a raise.
+
 ### Action feedback
 
 - **The last action shows as a badge on the player's name plate** ("Call $2", "Raise $6", "All in"), in a per-action colour.

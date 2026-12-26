@@ -56,6 +56,7 @@ npm run build        # type-check and bundle into dist/ (Gradle: :poker-client-r
 | `src/table/TableScene.tsx`, `choreography.ts` | The 3D layer. It reads the DOM cards' positions and animates deals, board cards and reveals |
 | `src/table/Celebration.tsx`, `src/game/payouts.ts` | A pot going to its winners: chips cross the table, the seat sparks, the amount rises off it, and confetti falls when you win |
 | `src/table/ActionBar.tsx` | Fold, check/call, bet/raise with presets, an amount box with up/down arrows, and keys F, C/K, R/B |
+| `src/table/PreActionBar.tsx`, `src/game/preAction.ts` | Checkboxes to act ahead of your turn: check, or fold/call when there is a bet to match. When they show, when a choice lapses and what it sends |
 | `src/table/ChatHints.tsx`, `src/game/chatHints.ts` | The last three chat messages, shown just above the bottom bar for about six seconds each while the chat is not on screen |
 | `ChatView`, `ChatBox` in `src/table/Panels.tsx` | The chat and hand log: a column beside the table from 1100px wide, otherwise a panel that slides out from the right over the table. A chat icon by the message box brings it out while it is hidden. The message box is separate and always on the right of the table's bottom bar, with Standings on the left |
 | `src/game/settings.ts` | The player's table settings, kept in `localStorage`: whether a bet arrow steps by a small or a big blind, and whether amounts show in dollars, big blinds or both |

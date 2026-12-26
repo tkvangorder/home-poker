@@ -17,11 +17,14 @@ export function ActionBar({
   table,
   position,
   stack,
+  acted,
   act,
 }: {
   table: TableState
   position: number
   stack: number
+  /** An action chosen ahead of the turn has already gone out for it. */
+  acted: boolean
   act: (action: PlayerAction) => void
 }) {
   const options = betOptions(table, position, stack)
@@ -33,7 +36,8 @@ export function ActionBar({
   const money = (cents: number) => formatAmount(cents, options.bigBlind, display)
   const [amount, setAmount] = useState(options.minTo)
   const [text, setText] = useState(toAmountText(amount, unit))
-  const [sent, setSent] = useState(false)
+  const [clicked, setSent] = useState(false)
+  const sent = clicked || acted
   const turnKey = `${table.handNumber}:${table.phase}:${table.actionDeadline}`
   const lastTurn = useRef(turnKey)
 
