@@ -9,7 +9,6 @@ import org.homepoker.lib.exception.SecurityException;
 import org.homepoker.model.user.*;
 import org.homepoker.security.PokerUserDetails;
 import org.homepoker.security.SecurityUtilities;
-import org.homepoker.user.UserDeletionService;
 import org.homepoker.user.UserManager;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -23,12 +22,10 @@ import java.util.List;
 public class UserController {
 
   private final UserManager userManager;
-  private final UserDeletionService userDeletionService;
   private final SecurityUtilities securityUtilities;
 
-  public UserController(UserManager userManager, UserDeletionService userDeletionService, SecurityUtilities securityUtilities) {
+  public UserController(UserManager userManager, SecurityUtilities securityUtilities) {
     this.userManager = userManager;
-    this.userDeletionService = userDeletionService;
     this.securityUtilities = securityUtilities;
   }
 
@@ -80,13 +77,6 @@ public class UserController {
   @Operation(summary = "Unlock a user's account", description = "Admin only. Refused for the admins in the server's configuration, who cannot be changed.")
   UserAccount unlock(@PathVariable String userId, @AuthenticationPrincipal PokerUserDetails admin) {
     return account(userManager.setLocked(userId, false, admin.getUsername()));
-  }
-
-  @DeleteMapping("/{userId}")
-  @PreAuthorize("hasRole('ADMIN')")
-  @Operation(summary = "Delete a user", description = "Admin only. Deletes the account, the user's files, and their contact details in finished games, which keep their name. Refused while the user is in a game that has not finished, and for the admins in the server's configuration.")
-  void deleteUser(@PathVariable String userId, @AuthenticationPrincipal PokerUserDetails admin) {
-    userDeletionService.deleteUser(userId, admin.getUsername());
   }
 
   private UserAccount account(User user) {

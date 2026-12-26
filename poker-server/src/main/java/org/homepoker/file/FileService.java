@@ -53,11 +53,6 @@ public class FileService {
     });
   }
 
-  /** Delete every file a user saved, when the user is deleted. */
-  public void deleteFilesOf(String userId) {
-    uploadedFileRepository.deleteByUserUploadedBy(userId);
-  }
-
   public UploadedFile getFile(String id) {
     return uploadedFileRepository.findById(id)
         .orElseThrow(() -> new ValidationException("The file does not exist."));

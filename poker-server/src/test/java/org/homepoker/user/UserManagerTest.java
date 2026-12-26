@@ -104,7 +104,6 @@ public class UserManagerTest {
       assertThatThrownBy(() -> userManager.setAdmin("admin", value, "fred")).isInstanceOf(ValidationException.class);
       assertThatThrownBy(() -> userManager.setLocked("admin", value, "fred")).isInstanceOf(ValidationException.class);
     }
-    assertThatThrownBy(() -> userManager.deleteUser("admin", "fred")).isInstanceOf(ValidationException.class);
     assertThat(userRepository.findById("admin")).contains(before);
     assertThat(published).isEmpty();
   }
@@ -212,8 +211,7 @@ public class UserManagerTest {
   void deleteUser() {
     userManager.registerUser(TestDataHelper.user("fred", "password", "Fred"));
     assertThat(userManager.getUser("fred")).isNotNull();
-    userManager.deleteUser("fred", "admin");
-    assertThat(published).containsExactly(new UserAccessChanged("fred", true));
+    userManager.deleteUser("fred");
     assertThatThrownBy(() -> userManager.getUser("fred")).isInstanceOf(ValidationException.class);
   }
 }

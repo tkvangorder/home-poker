@@ -1,6 +1,5 @@
 package org.homepoker.security;
 
-import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -47,18 +46,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
   private void authenticate(HttpServletRequest request, String jwtToken) {
     try {
       // Extract the user login id from the token, this will fail with an exception if the token is expired.
-      Claims claims = jwtTokenService.extractClaims(jwtToken);
-      String userLoginId = claims.getSubject();
+      String userLoginId = jwtTokenService.extractUserLoginId(jwtToken);
       if (userLoginId != null && SecurityContextHolder.getContext().getAuthentication() == null) {
         // If we get to this point, the token is valid and we have not previously authenticated the user.
         // Load the user details from the userDetailsService and set the security context with the current user.
         UserDetails userDetails = userDetailsService.loadUserByUsername(userLoginId);
         if (!userDetails.isAccountNonLocked()) {
           logger.debug("Ignoring the token of a locked user.");
-          return;
-        }
-        if (userDetails instanceof PokerUserDetails user && user.registeredAfter(claims.getIssuedAt())) {
-          logger.debug("Ignoring the token of a deleted user.");
           return;
         }
         UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(

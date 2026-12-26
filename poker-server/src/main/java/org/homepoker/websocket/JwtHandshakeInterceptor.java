@@ -1,6 +1,5 @@
 package org.homepoker.websocket;
 
-import io.jsonwebtoken.Claims;
 import lombok.extern.slf4j.Slf4j;
 import org.homepoker.security.JwtTokenService;
 import org.homepoker.security.PokerUserDetails;
@@ -52,8 +51,7 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor {
       }
 
       // Validate JWT and extract loginId
-      Claims claims = jwtTokenService.extractClaims(token);
-      String loginId = claims.getSubject();
+      String loginId = jwtTokenService.extractUserLoginId(token);
       if (loginId == null) {
         log.debug("WebSocket handshake rejected: invalid JWT token");
         return false;
@@ -63,10 +61,6 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor {
       PokerUserDetails userDetails = (PokerUserDetails) userDetailsService.loadUserByUsername(loginId);
       if (!userDetails.isAccountNonLocked()) {
         log.debug("WebSocket handshake rejected: user [{}] is locked", loginId);
-        return false;
-      }
-      if (userDetails.registeredAfter(claims.getIssuedAt())) {
-        log.debug("WebSocket handshake rejected: the token is from before user [{}] registered", loginId);
         return false;
       }
 

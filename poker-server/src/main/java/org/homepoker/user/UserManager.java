@@ -20,7 +20,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 
@@ -94,7 +93,7 @@ public class UserManager {
     user = user.withPassword(securityUtilities.encodePassword(user.password()));
 
     //Assign the user a role based on the security settings.
-    user = securityUtilities.assignRolesToUser(user).withRegisteredAt(Instant.now());
+    user = securityUtilities.assignRolesToUser(user);
 
     try {
       return filterPassword(userRepository.insert(user));
@@ -190,12 +189,7 @@ public class UserManager {
     return filterPassword(user);
   }
 
-  /**
-   * A user whom an admin may change or delete.
-   *
-   * @throws ValidationException If there is no such user, or they are one of the configured admins
-   */
-  User findChangeableUser(String userId) {
+  private User findChangeableUser(String userId) {
     if (securityUtilities.isConfiguredAdmin(userId)) {
       throw new ValidationException("This user is an admin in the server's configuration and cannot be changed here.");
     }
@@ -251,17 +245,15 @@ public class UserManager {
  }
 
   /**
-   * Delete a user's account. This knows nothing of the user's games and files:
-   * {@link UserDeletionService} does the whole job.
+   * Delete a user from the server.
    *
-   * @param userId      The user to delete. Not one of the configured admins.
-   * @param requestedBy The admin who asked, for the log.
+   * @param loginId The user's login ID
    */
-  void deleteUser(String userId, String requestedBy) {
-    findChangeableUser(userId);
-    userRepository.deleteById(userId);
-    log.info("Admin [{}] deleted user [{}].", requestedBy, userId);
-    eventPublisher.publishEvent(new UserAccessChanged(userId, true));
+  public void deleteUser(String loginId) {
+    User user = userRepository.findById(loginId).orElseThrow(
+        () -> new ValidationException("The user does not exist.")
+    );
+    userRepository.deleteById(loginId);
   }
 
   /**

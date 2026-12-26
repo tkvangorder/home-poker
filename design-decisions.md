@@ -155,12 +155,10 @@ A forensic, god-view recording of every event, for admins to review hands.
   - MongoDB mapping does not use Jackson, so stored games are unaffected. Event recordings do, so they leave contact details out too.
 - **Hole cards are never logged**, at any level or under any profile. The game loop's debug log (on only in the `local` profile) says which event was sent, not what was in it, since a showdown result or a hand description gives cards away too. `SeatCard.toString()` hides its card, so a seat or table in a log line or an error message cannot leak one either. To see a hand's cards, use the admin replay.
 - **Nor are contact details.** `User.toString()` leaves out the password hash, email and phone.
-- **Admins manage users** from the game browser (Users): make or unmake an admin, lock, unlock or delete an account. The roles and the lock are stored with the user.
+- **Admins manage users** from the game browser (Users): make or unmake an admin, lock or unlock an account. The roles and the lock are stored with the user.
   - **The admins in `poker.security.admin-users` cannot be changed there**, so there is always someone who can get back in. At startup each of them who has registered is made an unlocked admin, since nobody could do it later. Taking one off the list leaves them an admin until another admin revokes it.
   - **A change applies at once.** REST requests read the user from the database each time. A game socket keeps the user it connected with, so `UserAccessChanged` closes that user's sockets; the client reconnects with the new roles, unless the account is locked.
   - **A locked user** cannot sign in and their tokens are refused. In a running game they count as disconnected, so the grace period decides when they lose their seat. Only someone who gives the right password is told that the account is locked.
-  - **Deleting is for good** (`UserDeletionService`): the account, the user's files, and the email and phone in the copies of the user that finished games hold. Those games keep the ID and names, so standings and replays still make sense. It is refused while the user owns or is a player in a game that has not finished, even one they left, since their chips and buy-ins are part of its accounts.
-  - **A deleted login ID is free to be registered again**, so deleting does not keep anyone out; locking does. `User.registeredAt` makes sure a token of the deleted user, valid for hours yet, does not open the new user's account.
 - **User search is admin only**, because its results include contact details.
 
 ### Limits on abuse

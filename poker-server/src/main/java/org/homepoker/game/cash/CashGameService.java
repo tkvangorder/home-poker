@@ -30,7 +30,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.stream.Stream;
 
 import static org.springframework.data.mongodb.core.query.Query.query;
 
@@ -306,62 +305,6 @@ public class CashGameService {
     );
     requireOwnerOrAdmin(game, requester);
     gameRepository.deleteById(gameId);
-  }
-
-  /**
-   * The names of the games a user owns or is a player in, even one who left, that have not completed.
-   */
-  public List<String> findUnfinishedGameNames(String userId) {
-    Map<String, CashGame> games = new HashMap<>();
-    gameRepository.findAll().forEach(game -> games.put(game.id(), game));
-    // A game in memory is ahead of the stored one.
-    gameManagerMap.forEach((gameId, manager) -> games.put(gameId, manager.currentGame()));
-    return games.values().stream()
-        .filter(game -> game.status() != GameStatus.COMPLETED && involves(game, userId))
-        .map(CashGame::name)
-        .sorted()
-        .toList();
-  }
-
-  /**
-   * Clears a user's email and phone from their completed games, which each hold a copy of the user.
-   */
-  public void removeContactDetails(String userId) {
-    // First those in memory, which may be saved once more.
-    for (CashGameManager manager : gameManagerMap.values()) {
-      removeContactDetails(manager.currentGame(), userId);
-    }
-    for (CashGame game : gameRepository.findAll()) {
-      if (removeContactDetails(game, userId)) {
-        gameRepository.save(game);
-      }
-    }
-  }
-
-  private static boolean removeContactDetails(CashGame game, String userId) {
-    if (game.status() != GameStatus.COMPLETED || !involves(game, userId)) {
-      return false;
-    }
-    if (game.owner().id().equals(userId)) {
-      game.owner(withoutContactDetails(game.owner()));
-    }
-    Stream<Player> seated = game.tables().values().stream()
-        .filter(table -> table.seats() != null)
-        .flatMap(table -> table.seats().stream())
-        .map(Seat::player);
-    // A stored seat has its own copy of the player.
-    Stream.concat(game.players().values().stream(), seated)
-        .filter(player -> player != null && player.userId().equals(userId))
-        .forEach(player -> player.user(withoutContactDetails(player.user())));
-    return true;
-  }
-
-  private static User withoutContactDetails(User user) {
-    return user.withEmail("").withPhone("");
-  }
-
-  private static boolean involves(CashGame game, String userId) {
-    return game.owner().id().equals(userId) || game.players().containsKey(userId);
   }
 
   private static void requireOwnerOrAdmin(CashGame game, User requester) {

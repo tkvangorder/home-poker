@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { deleteUser, findUsers, refreshSession, RequestError, setAdmin, setLocked } from '../api/rest'
+import { findUsers, refreshSession, RequestError, setAdmin, setLocked } from '../api/rest'
 import type { Session, UserAccount } from '../api/types'
 import { Avatar } from '../table/ui'
 import { matchingUsers } from './matchingUsers'
 import '../styles/users.css'
 
-type Change = 'admin' | 'lock' | 'delete'
+type Change = 'admin' | 'lock'
 
 const reason = (err: unknown) => (err instanceof RequestError ? err.message : 'Something went wrong. Please try again.')
 
 /**
- * Everyone registered with the club, for admins: find a user, make or unmake them an admin, lock or
- * unlock their account, or delete it. The admins in the server's configuration are listed but cannot be changed.
+ * Everyone registered with the club, for admins: find a user, make or unmake them an admin, and lock
+ * or unlock their account. The admins in the server's configuration are listed but cannot be changed.
  */
 export function UsersDialog({
   session,
@@ -41,15 +41,10 @@ export function UsersDialog({
     setBusy(true)
     setError('')
     try {
-      if (change === 'delete') {
-        await deleteUser(user.id)
-        setUsers((all) => all?.filter((u) => u.id !== user.id) ?? null)
-      } else {
-        const changed =
-          change === 'admin' ? await setAdmin(user.id, !isAdmin(user)) : await setLocked(user.id, !user.locked)
-        setUsers((all) => all?.map((u) => (u.id === changed.id ? changed : u)) ?? null)
-      }
-      // Giving up one's own role closes this list; locking or deleting oneself signs out.
+      const changed =
+        change === 'admin' ? await setAdmin(user.id, !isAdmin(user)) : await setLocked(user.id, !user.locked)
+      setUsers((all) => all?.map((u) => (u.id === changed.id ? changed : u)) ?? null)
+      // Giving up one's own role closes this list; locking oneself signs out.
       if (user.id === session.id) await refreshSession()
     } catch (err) {
       setError(reason(err))
@@ -114,13 +109,7 @@ export function UsersDialog({
                   ) : asked ? (
                     <>
                       <button className="confirm" autoFocus disabled={busy} onClick={() => apply(user, asked)}>
-                        {asked === 'delete'
-                          ? 'Delete ' + name + ' for good?'
-                          : asked === 'lock'
-                            ? 'Lock ' + name + '?'
-                            : admin
-                              ? 'Revoke admin?'
-                              : 'Make admin?'}
+                        {asked === 'lock' ? 'Lock ' + name + '?' : admin ? 'Revoke admin?' : 'Make admin?'}
                       </button>
                       <button disabled={busy} onClick={() => ask(null)}>
                         Cancel
@@ -136,9 +125,6 @@ export function UsersDialog({
                         onClick={() => (user.locked ? apply(user, 'lock') : ask({ userId: user.id, change: 'lock' }))}
                       >
                         {user.locked ? 'Unlock' : 'Lock'}
-                      </button>
-                      <button disabled={busy} onClick={() => ask({ userId: user.id, change: 'delete' })}>
-                        Delete
                       </button>
                     </>
                   )}
