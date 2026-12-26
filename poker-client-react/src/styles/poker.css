@@ -84,15 +84,11 @@
 @media (prefers-reduced-motion: reduce) { .shownTag { animation: none; } }
 
 /* ---------- chips and the button ---------- */
-/* Placed by seatSpots(), clear of every hand. */
-.bet, .dealerButton { position: absolute; pointer-events: none; z-index: 2; }
-.bet {
-  display: flex; align-items: center; gap: .3cqw; padding: .12cqw .6cqw .12cqw .3cqw; border-radius: 2cqw; white-space: nowrap;
-  background: #0a0a0dd9; border: 1px solid #f3cb7880; box-shadow: 0 2px 5px #0007;
-}
-.betSize, .handSpot { visibility: hidden; }
+.bet, .dealerButton { position: absolute; transform: translate(-50%, -50%); pointer-events: none; z-index: 2; }
+.bet { display: flex; align-items: center; gap: .35cqw; }
 .bet span {
-  font: 800 max(11px, 1.05cqw)/1.45 system-ui; color: #fff4dc; font-variant-numeric: tabular-nums;
+  font: 800 max(10px, .95cqw) system-ui; color: #fff4dc; text-shadow: 0 1px 3px #000;
+  padding: .1cqw .55cqw; border-radius: 1cqw; background: #0a0a0db0;
 }
 .chipStack { position: relative; display: inline-block; width: max(16px, 1.55cqw); height: max(16px, 1.55cqw); }
 .chipStack i {
@@ -117,23 +113,18 @@
 /* ---------- pot ---------- */
 /* Everything in play, bets on this street included: at the top of the table's centre. */
 .potTotal {
-  display: inline-block; margin-bottom: .15cqw; padding: .1cqw 1.2cqw; border-radius: 2cqw;
+  display: inline-block; margin-bottom: .5cqw; padding: .25cqw 1.3cqw; border-radius: 2cqw;
   font: 700 max(11px, 1.15cqw) system-ui; letter-spacing: .06em; text-transform: uppercase; color: #e9dcc0;
   background: #06120ecc; border: 1px solid #f3cb7866; text-shadow: none; white-space: nowrap;
 }
 .potTotal b { margin-left: .5cqw; font-size: 1.3em; letter-spacing: 0; color: #ffdc91; text-transform: none; }
 /* The chips already in the middle from earlier betting rounds. */
 .pot {
-  display: flex; align-items: center; justify-content: center; gap: .55cqw; min-height: 2.1cqw;
+  display: flex; align-items: center; justify-content: center; gap: .55cqw; flex-wrap: wrap;
   font: 800 max(11px, 1.15cqw) system-ui; color: #fff4dc; text-shadow: 0 1px 3px #000;
+  margin-top: .2cqw;
 }
-.inPlay .emblem { height: 2.1cqw; }
-.pot em { max-width: 21cqw; font: 700 max(10px, .92cqw)/1.3 system-ui; }
-/* The parts of a split pot take the place of their sum. */
-.split .pot span:not(.chipStack), .sidePots { display: none; }
-/* Held by its foot, so the board stays put whatever is above it. */
-.salon .centerpiece.inPlay { top: 57.5%; transform: translate(-50%, -100%); }
-.inPlay .cards { margin-bottom: 0; }
+.pot em { flex-basis: 100%; font: 600 max(9px, .85cqw) system-ui; color: #d1eee1; font-style: normal; }
 .centerpiece .cards { position: relative; z-index: 1; }
 
 /* ---------- the bar under the table ---------- */
@@ -245,22 +236,11 @@ button.danger { color: #fff; background: #a3302b; border-color: #ff9f8a; }
 }
 @container (aspect-ratio < 6/5) {
   .badge { font-size: max(9px, 2.3cqw); padding: .3cqw 1.6cqw; border-radius: 2cqw; }
-  .bet { gap: .5cqw; padding: .2cqw 1cqw .2cqw .5cqw; border-radius: 4cqw; }
-  .bet span { font-size: max(9px, 2.7cqw); line-height: 1.3; }
-  .bet .chipStack { width: 2.5cqw; height: 2.5cqw; }
+  .bet span { font-size: max(10px, 2.6cqw); }
   .chipStack { width: max(14px, 3.6cqw); height: max(14px, 3.6cqw); }
   .dealerButton { width: max(18px, 4.6cqw); font-size: max(10px, 2.4cqw); }
-  .pot { font-size: max(9px, 2.9cqw); line-height: 1.2; }
-  .pot { min-height: 4cqw; }
-  .inPlay .emblem { height: 4cqw; }
-  .inPlay .subline { font-size: max(8px, 2.4cqw); }
-  .pot .chipStack { width: 3.2cqw; height: 3.2cqw; }
-  .split .pot span:not(.chipStack) { display: inline; }
-  .pot em, .split .subline { display: none; }
-  .sidePots { display: block; font: 600 max(8px, 2.3cqw)/1.4 system-ui; color: #d1eee1; }
-  .inPlay .announcement { font-size: 3.4cqw; }
-  .salon .centerpiece.inPlay { top: 52.3%; }
-  .potTotal { font-size: max(8px, 2.5cqw); line-height: 1.2; padding: .2cqw 2cqw; border-radius: 4cqw; }
+  .pot { font-size: max(11px, 3cqw); }
+  .potTotal { font-size: max(11px, 2.8cqw); padding: .5cqw 2.6cqw; border-radius: 4cqw; }
   .handName { font-size: max(9px, 2.2cqw); }
 }
 @media (prefers-reduced-motion: reduce) {

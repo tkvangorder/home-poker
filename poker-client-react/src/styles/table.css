@@ -148,7 +148,7 @@
  .s0 .cards{--w:14cqw;top:-57%;gap:1.6cqw}
  .s1 .cards,.s3 .cards{left:130%}
  .s8 .cards,.s6 .cards{left:-30%}
- .s3 .cards,.s6 .cards{top:58%}
+ .s3 .cards,.s6 .cards{top:45%}
  .s4 .cards,.s5 .cards{top:70%}
  .s4 .cards{left:130%}.s5 .cards{left:-30%}
  .s1 .cards,.s8 .cards{top:-24%;left:50%}
@@ -188,9 +188,8 @@
 @container (aspect-ratio >= 6/5){
  .angled .s3{left:17%}
  .angled .s6{left:83%}
- .s3 .cards,.s6 .cards{top:112%}
- .angled .s3 .cards{left:124%}
- .angled .s6 .cards{left:-24%}
+ .angled .s3 .cards{left:124%;top:112%}
+ .angled .s6 .cards{left:-24%;top:112%}
  .angled .s1 .cards,.angled .s8 .cards{top:9%}
  .model .s4 .cards,.model .s5 .cards{top:139%}
 }

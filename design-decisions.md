@@ -275,13 +275,6 @@ The seat on the clock has to be findable at a glance from anywhere on the screen
   - *Timer denominator:* the server sends only `actionDeadline`. The client treats the time remaining when it first sees a deadline as 100%. *Open follow-up:* expose `timeToActSeconds` from the server.
 - **When it is the local user's turn** a soft two-note chime plays, the line in the middle of the table reads "Your turn", and the action bar replaces the waiting note under the table.
 
-### Bets and the pot on the table
-
-- **A bet never covers cards.** `seatSpots()` (`table/spots.ts`) places each bet and the dealer button around where that seat's cards are drawn, dealt or not. The 3D view moves some hands from where the page has them, so both use the same `insideRail()`.
-  - A bet grows away from the cards beside it as its amount gets longer. On a short phone screen a full table with large bets can still touch.
-  - On a phone the dealer button sits on the portrait's edge, as there is no room for it on the cloth.
-- **The collected pot is above the board**, with the total. Below the board the player's own cards covered it. The board is held by its foot, so it does not move as the lines above it change.
-
 ### Action feedback
 
 - **The last action shows as a badge on the player's name plate** ("Call $2", "Raise $6", "All in"), in a per-action colour.

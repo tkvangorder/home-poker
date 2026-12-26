@@ -17,7 +17,6 @@ import { ProfileDialog } from '../profile/Profile'
 import { ReactionMenu, SymbolArt, useReactions } from './Reactions'
 import { createRoomAudio, type Mix, type RoomAudio } from './roomAudio'
 import { Environment, Studio, themes, useAppearance } from './Studio'
-import { insideRail, seatSpots, type Box, type Spot } from './spots'
 import { TableScene, type Timeline } from './TableScene'
 import { Avatar, Cards, Clock, Icon, type CardView } from './ui'
 import '../styles/table.css'
@@ -44,6 +43,8 @@ const places: Record<number, number[]> = {
   6: [0, 1, 3, 5, 6, 8],
   9: [0, 1, 2, 3, 4, 5, 6, 7, 8],
 }
+/** How far from its seat toward the middle a seat's chips sit. */
+const betReach: Record<string, number> = { s0: 0.5, s4: 0.5, s5: 0.5, s1: 0.42, s8: 0.42 }
 
 const defaultMix: Mix = { room: 32, chips: 55, cards: 62, reactions: 55, muted: false }
 function savedMix(): Mix {
@@ -236,59 +237,41 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
   }, [choreography.epoch])
 
   // ----- chips in front of seats, and the button -----
-  const takenSeats = Object.keys(seats).join()
-  const betSize = useRef<HTMLDivElement>(null)
-  const [spots, setSpots] = useState<Record<string, { bet: CSSProperties; dealer: CSSProperties }>>({})
+  const [anchors, setAnchors] = useState<Record<string, { x: number; y: number }>>({})
   useLayoutEffect(() => {
     const element = ring.current
     if (!element) return
     const measure = () => {
       const area = element.getBoundingClientRect()
       if (!area.width) return
-      const place = ({ x, y, align }: Spot): CSSProperties => ({
-        left: (x / area.width) * 100 + '%',
-        top: (y / area.height) * 100 + '%',
-        transform: `translate(${align === 'start' ? '0' : align === 'end' ? '-100%' : '-50%'}, -50%)`,
-      })
-      const boxOf = (node: Element): Box => {
-        const r = node.getBoundingClientRect()
-        return { x: r.left + r.width / 2 - area.left, y: r.top + r.height / 2 - area.top, width: r.width, height: r.height }
-      }
-      const units = 12 / area.width
-      const height = area.height * units
-      const next: typeof spots = {}
+      const next: Record<string, { x: number; y: number }> = {}
       element.querySelectorAll<HTMLElement>('.seat[data-position]').forEach((node) => {
-        const slot = node.dataset.position!
-        const hand = node.querySelector('.handSpot')
-        const portrait = node.querySelector('.portrait')
-        const plate = node.querySelector('.plate')
-        if (!hand || !portrait || !plate) return
-        const box = boxOf(hand)
-        if (!flat) {
-          // The 3D view does not draw every hand where the page has it.
-          const at = insideRail(slot, { x: box.x * units - 6, y: height / 2 - box.y * units }, height)
-          box.x = (at.x + 6) / units
-          box.y = (height / 2 - at.y) / units
+        const r = node.getBoundingClientRect()
+        next[node.dataset.position!] = {
+          x: ((r.left + r.width / 2 - area.left) / area.width) * 100,
+          y: ((r.top + r.height / 2 - area.top) / area.height) * 100,
         }
-        const face = boxOf(portrait)
-        const { bet, dealer } = seatSpots(
-          slot,
-          box,
-          face,
-          plate.getBoundingClientRect().bottom - area.top,
-          area,
-          betSize.current?.offsetHeight ?? 0,
-          !flat
-        )
-        next[slot] = { bet: place(bet), dealer: place(dealer) }
       })
-      setSpots((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
+      setAnchors((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
     }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [top, flat, numberOfSeats, takenSeats])
+  }, [top, flat, numberOfSeats])
+  const toward = (slot: string, reach: number, side = 0) => {
+    const a = anchors[slot]
+    if (!a) return undefined
+    const cx = 50,
+      cy = 47
+    const dx = cx - a.x,
+      dy = cy - a.y
+    const length = Math.hypot(dx, dy) || 1
+    return {
+      left: a.x + dx * reach + (-dy / length) * side + '%',
+      top: a.y + dy * reach + (dx / length) * side * 1.6 + '%',
+    } as CSSProperties
+  }
 
   // ----- reactions -----
   const names = Object.fromEntries(Object.values(game.players).map((p) => [p.userId, p.name]))
@@ -407,10 +390,6 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
   // Once the hand is decided the pot belongs to its winners: it leaves the middle.
   const awarded = !!table?.potResults?.length
   const won = handOver && awarded
-  const sidePots =
-    playing && !awarded && table && table.pots.length > 1
-      ? table.pots.map((p, i) => (i === 0 ? 'Main ' : 'Side ') + money(p.amount)).join(' · ')
-      : null
 
   const announcement = (() => {
     if (connection.status === 'connecting' && !game.status) return 'Finding your table…'
@@ -709,34 +688,38 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
                 </div>
               </div>
             </div>
-            <div className={'centerpiece ' + (!playing ? 'waiting' : won ? 'inPlay won' : 'inPlay') + (sidePots ? ' split' : '')} aria-live="polite">
-              {/* Keeps its place when empty, so the lines below it do not move as it comes and goes. */}
+            <div className={'centerpiece ' + (!playing ? 'waiting' : won ? 'won' : '')} aria-live="polite">
+              {/* Both pot lines keep their place when empty, so the board does not move as they come and go. */}
               {playing && (
                 <div className="potTotal" style={potTotal > 0 && !awarded ? undefined : { visibility: 'hidden' }}>
                   Total <b>{money(potTotal)}</b>
                 </div>
               )}
-              {/* Above the board: below it they were under the player's own cards. */}
-              {playing && committed > 0 && !awarded ? (
-                <div className="pot" title="Chips committed in earlier betting rounds">
-                  <ChipStack amount={committed} most={3} />
-                  <span>{money(committed)}</span>
-                  {sidePots && <em>{sidePots}</em>}
-                </div>
-              ) : (
-                <div className="emblem" style={look.emblem === 'None' ? { visibility: 'hidden' } : {}}>
-                  <Icon name={look.emblem === 'Crown' ? 'crown' : look.emblem} />
-                </div>
-              )}
+              <div className="emblem" style={look.emblem === 'None' ? { visibility: 'hidden' } : {}}>
+                <Icon name={look.emblem === 'Crown' ? 'crown' : look.emblem} />
+              </div>
               <div className="announcement">{announcement}</div>
               {/* Above the board, not below it: under the board it ran into the player's own cards. */}
               <div className="subline">{subline}</div>
-              {/* Where the pot's line is too narrow for this, it takes the place of the line above. */}
-              {sidePots && <div className="sidePots">{sidePots}</div>}
               {playing ? (
                 <Cards cards={board.map(withMotion)} slots={5 - board.length} />
               ) : (
                 <small>◆　{game.gameName ? game.gameName.toUpperCase() : 'CARD ROOM'}　◆</small>
+              )}
+              {playing && (
+                <div
+                  className="pot"
+                  title="Chips committed in earlier betting rounds"
+                  style={committed > 0 && !awarded ? undefined : { visibility: 'hidden' }}
+                >
+                  <ChipStack amount={committed} />
+                  <span>{money(committed)}</span>
+                  {table && table.pots.length > 1 && (
+                    <em>
+                      {table.pots.map((p, i) => (i === 0 ? 'Main ' : 'Side ') + money(p.amount)).join(' · ')}
+                    </em>
+                  )}
+                </div>
               )}
             </div>
             {ringSeats.map(({ position, slot }) => (
@@ -760,25 +743,21 @@ export function TableView({ gameId, session, onLeave }: { gameId: string; sessio
                 wake={wake}
               />
             ))}
-            {/* Never seen: how tall a bet is, for placing the real ones. */}
-            <div ref={betSize} className="bet betSize" aria-hidden="true">
-              <ChipStack amount={1} />
-              <span>$0</span>
-            </div>
             {Object.values(seats).map((seat) => {
+              const slot = slotOf(seat.position)
               if (!seat.bet) return null
-              const style = spots[slotOf(seat.position)]?.bet
+              const style = toward(slot, betReach[slot] ?? 0.36)
               return (
                 style && (
                   <div key={'bet' + seat.position} className="bet" style={style} aria-label={`${seat.name} bet ${money(seat.bet)}`}>
-                    <ChipStack amount={seat.bet} most={3} />
+                    <ChipStack amount={seat.bet} />
                     <span>{money(seat.bet)}</span>
                   </div>
                 )
               )
             })}
-            {table?.dealerPosition != null && spots[slotOf(table.dealerPosition)] && (
-              <div className="dealerButton" style={spots[slotOf(table.dealerPosition)].dealer} title="Dealer">
+            {table?.dealerPosition != null && toward(slotOf(table.dealerPosition), 0.24, 5) && (
+              <div className="dealerButton" style={toward(slotOf(table.dealerPosition), 0.24, 5)} title="Dealer">
                 D
               </div>
             )}
@@ -970,11 +949,6 @@ function Seat({
           onCard={own && canShow ? (i) => cards[i] && showCard(i) : undefined}
         />
       )}
-      {/* Never seen: marks where the cards go, dealt or not, so the bet can keep clear of them. */}
-      <div className="cards handSpot" aria-hidden="true">
-        <span className="card slot" />
-        <span className="card slot" />
-      </div>
       <div className="portrait">
         {seat.status === 'TO_ACT' && table?.actionDeadline && <Clock deadline={table.actionDeadline} />}
         {emote ? (
@@ -1066,8 +1040,8 @@ function badgeFor(type: string, amount: string): string {
 }
 
 /** A little stack of chips whose height hints at the amount. */
-function ChipStack({ amount, most = 6 }: { amount: number; most?: number }) {
-  const count = Math.max(1, Math.min(most, Math.round((Math.log10(Math.max(1, amount)) * 1.4 * most) / 6)))
+function ChipStack({ amount }: { amount: number }) {
+  const count = Math.max(1, Math.min(6, Math.round(Math.log10(Math.max(1, amount)) * 1.4)))
   return (
     <span className="chipStack" aria-hidden="true">
       {Array.from({ length: count }, (_, i) => (
