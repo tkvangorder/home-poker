@@ -155,6 +155,10 @@ A forensic, god-view recording of every event, for admins to review hands.
   - MongoDB mapping does not use Jackson, so stored games are unaffected. Event recordings do, so they leave contact details out too.
 - **Hole cards are never logged**, at any level or under any profile. The game loop's debug log (on only in the `local` profile) says which event was sent, not what was in it, since a showdown result or a hand description gives cards away too. `SeatCard.toString()` hides its card, so a seat or table in a log line or an error message cannot leak one either. To see a hand's cards, use the admin replay.
 - **Nor are contact details.** `User.toString()` leaves out the password hash, email and phone.
+- **Admins manage users** from the game browser (Users): make or unmake an admin, lock or unlock an account. The roles and the lock are stored with the user.
+  - **The admins in `poker.security.admin-users` cannot be changed there**, so there is always someone who can get back in. At startup each of them who has registered is made an unlocked admin, since nobody could do it later. Taking one off the list leaves them an admin until another admin revokes it.
+  - **A change applies at once.** REST requests read the user from the database each time. A game socket keeps the user it connected with, so `UserAccessChanged` closes that user's sockets; the client reconnects with the new roles, unless the account is locked.
+  - **A locked user** cannot sign in and their tokens are refused. In a running game they count as disconnected, so the grace period decides when they lose their seat. Only someone who gives the right password is told that the account is locked.
 - **User search is admin only**, because its results include contact details.
 
 ### Limits on abuse

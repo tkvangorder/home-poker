@@ -12,6 +12,7 @@ import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.Set;
 
 @Service
@@ -47,8 +48,17 @@ public class SecurityUtilities {
     return new PokerUserDetails(user);
   }
 
+  /** Whether the login ID is in the server's configured list of admins. */
+  public boolean isConfiguredAdmin(String userId) {
+    return securitySettings.adminUsers().contains(userId);
+  }
+
+  public List<String> configuredAdmins() {
+    return securitySettings.adminUsers();
+  }
+
   public User assignRolesToUser(User user) {
-    if (securitySettings.adminUsers().contains(user.id())) {
+    if (isConfiguredAdmin(user.id())) {
       return user.withRoles(Set.of(UserRole.ADMIN, UserRole.USER));
     } else {
       return  user.withRoles(Set.of(UserRole.USER));

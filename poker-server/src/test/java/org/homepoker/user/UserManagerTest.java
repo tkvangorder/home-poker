@@ -4,6 +4,7 @@ import org.homepoker.lib.exception.ValidationException;
 import org.homepoker.model.user.User;
 import org.homepoker.model.user.UserInformationUpdate;
 import org.homepoker.model.user.UserPasswordChangeRequest;
+import org.homepoker.model.user.UserRole;
 import org.homepoker.security.SecurityUtilities;
 import org.homepoker.test.TestDataHelper;
 import org.homepoker.test.TestUtils;
@@ -13,6 +14,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.mongodb.core.MongoOperations;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -25,11 +30,13 @@ public class UserManagerTest {
   @Mock
   MongoOperations mongoOperations;
 
+  private final List<Object> published = new ArrayList<>();
+
   private UserManager userManager;
 
   @BeforeEach
   public void setup() {
-    userManager = new UserManager(userRepository, mongoOperations, securityUtilities);
+    userManager = new UserManager(userRepository, mongoOperations, securityUtilities, published::add);
   }
 
   @Test
@@ -62,6 +69,56 @@ public class UserManagerTest {
     userManager.registerUser(TestDataHelper.user("fred", "password", "Fred Smith").withAlias(" "));
 
     assertThat(userManager.getUser("fred").alias()).isEqualTo("Fred Smith");
+  }
+
+  @Test
+  public void adminCanBeGivenAndTakenAway() {
+    userManager.registerUser(TestDataHelper.user("fred", "password", "Fred"));
+
+    assertThat(userManager.setAdmin("fred", true, "admin").roles()).contains(UserRole.ADMIN);
+    assertThat(userRepository.findById("fred").orElseThrow().roles()).contains(UserRole.ADMIN);
+    assertThat(userManager.setAdmin("fred", false, "admin").roles()).containsExactly(UserRole.USER);
+
+    // The password is still there, and asking for what is already so changes nothing.
+    assertThat(userRepository.findById("fred").orElseThrow().password()).isNotBlank();
+    userManager.setAdmin("fred", false, "admin");
+    assertThat(published).containsExactly(new UserAccessChanged("fred", false), new UserAccessChanged("fred", false));
+  }
+
+  @Test
+  public void lockingIsStoredAndAnnounced() {
+    userManager.registerUser(TestDataHelper.user("fred", "password", "Fred"));
+
+    assertThat(userManager.setLocked("fred", true, "admin").locked()).isTrue();
+    assertThat(userRepository.findById("fred").orElseThrow().locked()).isTrue();
+    assertThat(userManager.setLocked("fred", false, "admin").locked()).isFalse();
+    assertThat(published).containsExactly(new UserAccessChanged("fred", true), new UserAccessChanged("fred", false));
+  }
+
+  @Test
+  public void configuredAdminsCannotBeChanged() {
+    userManager.registerUser(TestDataHelper.user("admin", "password", "Admin"));
+    User before = userRepository.findById("admin").orElseThrow();
+
+    for (boolean value : new boolean[]{true, false}) {
+      assertThatThrownBy(() -> userManager.setAdmin("admin", value, "fred")).isInstanceOf(ValidationException.class);
+      assertThatThrownBy(() -> userManager.setLocked("admin", value, "fred")).isInstanceOf(ValidationException.class);
+    }
+    assertThat(userRepository.findById("admin")).contains(before);
+    assertThat(published).isEmpty();
+  }
+
+  @Test
+  public void aUserPutOnTheConfiguredListLaterBecomesAnUnlockedAdmin() {
+    userManager.registerUser(TestDataHelper.user("admin", "password", "Admin"));
+    userRepository.save(userRepository.findById("admin").orElseThrow().withRoles(Set.of(UserRole.USER)).withLocked(true));
+
+    userManager.restoreConfiguredAdmins();
+
+    User admin = userRepository.findById("admin").orElseThrow();
+    assertThat(admin.roles()).contains(UserRole.ADMIN);
+    assertThat(admin.locked()).isFalse();
+    assertThat(admin.password()).isNotBlank();
   }
 
   @Test

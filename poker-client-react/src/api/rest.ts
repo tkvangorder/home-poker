@@ -5,6 +5,7 @@ import type {
   RegisterUserRequest,
   Session,
   User,
+  UserAccount,
 } from './types'
 
 /**
@@ -134,6 +135,34 @@ export async function updateProfile(update: ProfileUpdate): Promise<Session> {
   const session = { ...current, ...user, token: current.token }
   setSession(session)
   return session
+}
+
+/**
+ * Brings the saved session up to date with the server, as an admin may have changed the user's
+ * roles since they signed in. A user who has been locked is signed out by the refusal.
+ */
+export async function refreshSession(): Promise<void> {
+  const before = currentSession()
+  if (!before) return
+  const user = await request<User>('GET', '/users/me')
+  // Signed out, or in as someone else, while waiting: leave that alone.
+  const current = currentSession()
+  if (current?.token !== before.token) return
+  const session = { ...current, ...user, token: current.token }
+  if (JSON.stringify(session) !== JSON.stringify(current)) setSession(session)
+}
+
+/** Everyone registered with the server. Admins only, like the changes below. */
+export function findUsers(): Promise<UserAccount[]> {
+  return request('POST', '/users')
+}
+
+export function setAdmin(userId: string, admin: boolean): Promise<UserAccount> {
+  return request(admin ? 'PUT' : 'DELETE', `/users/${encodeURIComponent(userId)}/admin`)
+}
+
+export function setLocked(userId: string, locked: boolean): Promise<UserAccount> {
+  return request(locked ? 'PUT' : 'DELETE', `/users/${encodeURIComponent(userId)}/lock`)
 }
 
 export function changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {

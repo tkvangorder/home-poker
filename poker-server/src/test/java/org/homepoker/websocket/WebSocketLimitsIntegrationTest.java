@@ -38,12 +38,14 @@ class WebSocketLimitsIntegrationTest extends BaseIntegrationTest {
   private final List<Connection> opened = new ArrayList<>();
   private String gameId;
   private String token;
+  private String userId;
 
   @BeforeEach
   void setUp() {
     // A new user each time: the message allowance is kept per user.
     User user = createUser(TestDataHelper.user("ws-" + UUID.randomUUID(), "password", "Socket"));
     token = jwtTokenService.generateToken(user);
+    userId = user.id();
     gameId = cashGameService.createGame(TestDataHelper.cashGameDetails("Sockets", user)
         .withStartTime(Instant.now().plus(1, ChronoUnit.DAYS))).id();
   }
@@ -110,6 +112,28 @@ class WebSocketLimitsIntegrationTest extends BaseIntegrationTest {
     assertThat(connections.getFirst().closed.get(5, TimeUnit.SECONDS).getCode())
         .isEqualTo(CloseStatus.POLICY_VIOLATION.getCode());
     assertThat(connections.subList(1, connections.size())).allMatch(connection -> connection.session.isOpen());
+  }
+
+  @Test
+  void lockingAUserClosesTheirSocketsAndKeepsThemOut() throws Exception {
+    Connection connection = connect("http://localhost:" + serverPort);
+    awaitRegistered(connection);
+
+    userManager.setLocked(userId, true, "admin");
+
+    assertThat(connection.closed.get(5, TimeUnit.SECONDS).getCode()).isEqualTo(CloseStatus.POLICY_VIOLATION.getCode());
+    assertThatThrownBy(() -> connect("http://localhost:" + serverPort)).isInstanceOf(Exception.class);
+  }
+
+  @Test
+  void aChangeOfRolesClosesTheSocketsSoTheClientReconnectsWithTheNewOnes() throws Exception {
+    Connection connection = connect("http://localhost:" + serverPort);
+    awaitRegistered(connection);
+
+    userManager.setAdmin(userId, true, "admin");
+
+    assertThat(connection.closed.get(5, TimeUnit.SECONDS).getCode()).isEqualTo(PokerWebSocketHandler.ROLES_CHANGED.getCode());
+    assertThat(connect("http://localhost:" + serverPort).session.isOpen()).isTrue();
   }
 
   /** The client library answers pings by itself, as a browser does. The test heartbeat is 100 ms. */

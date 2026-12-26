@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { pictureUrl } from '../api/rest'
+import { pictureUrl, refreshSession } from '../api/rest'
 import { GameSocket, type ConnectionStatus } from '../api/socket'
 import type { GameCommand, GameEvent, Session } from '../api/types'
 import { initialState, reduce, resetStreams, type GameState } from './reducer'
@@ -43,6 +43,8 @@ export function useGame(gameId: string, session: Session) {
         // from it, and an open tab should not put them back.
         if (firstTime) socket.send({ commandId: 'join-game', gameId })
         socket.send({ commandId: 'get-game-state', gameId })
+        // The server drops the connection when an admin changes this user's roles.
+        if (!firstTime) refreshSession().catch(() => {})
       },
       onStatus(status, detail) {
         setConnection({ status, detail })

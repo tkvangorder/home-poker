@@ -26,7 +26,7 @@ public final class Player {
    * This is a copy of the stored user, replaced with a current one each time the player connects.
    */
   @JsonProperty
-  @JsonIgnoreProperties(value = {"password", "email", "phone", "roles"}, allowSetters = true)
+  @JsonIgnoreProperties(value = {"password", "email", "phone", "roles", "locked"}, allowSetters = true)
   private User user;
   @JsonProperty
   private PlayerStatus status;

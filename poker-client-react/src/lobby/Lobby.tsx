@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createGame, displayName, getPictureFileIds, login, register, RequestError, searchGames, signOut } from '../api/rest'
+import { createGame, displayName, getPictureFileIds, isAdmin, login, register, RequestError, searchGames, signOut } from '../api/rest'
 import type { CashGameDetails, GameStatus, Session } from '../api/types'
 import { formatMoney, parseDollars } from '../game/money'
 import { usePictures } from '../game/useGame'
 import { defaultTheme, themes } from '../table/Studio'
+import { UsersDialog } from '../admin/Users'
 import { ProfileDialog } from '../profile/Profile'
 import { Avatar } from '../table/ui'
 
-type Modal = '' | 'login' | 'register' | 'create' | 'profile'
+type Modal = '' | 'login' | 'register' | 'create' | 'profile' | 'users'
 
 /** The club's name, on the title page and the game browser. */
 const CLUB = 'Chico Degens Poker Club'
@@ -151,6 +152,7 @@ export function Lobby({
                 <span>♛</span> {CLUB}
               </strong>
               <div className="grow" />
+              {isAdmin(session) && <button onClick={() => dialog('users')}>Users</button>}
               <button className="profileButton" title="Your profile" onClick={() => dialog('profile')}>
                 <Avatar userId={session.id} name={displayName(session)} picture={pictures[session.id]} />
                 <span>{displayName(session)}</span>
@@ -239,7 +241,10 @@ export function Lobby({
           close={() => dialog('')}
         />
       )}
-      {modal && modal !== 'profile' && (
+      {modal === 'users' && isAdmin(session) && session && (
+        <UsersDialog session={session} pictures={pictures} close={() => dialog('')} />
+      )}
+      {modal && modal !== 'profile' && modal !== 'users' && (
         <div className="shade">
           <form role="dialog" aria-label={modal} onSubmit={submit} key={modal}>
             <button

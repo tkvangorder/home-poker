@@ -12,9 +12,9 @@ import java.util.Set;
  */
 @Builder
 @With
-public record User(@Id String id, @Nullable String password, String email, String alias, String name, String phone, Set<UserRole> roles) {
+public record User(@Id String id, @Nullable String password, String email, String alias, String name, String phone, Set<UserRole> roles, Boolean locked) {
 
-  public User(String id, @Nullable String password, String email, @Nullable String alias, String name, String phone, @Nullable Set<UserRole> roles) {
+  public User(String id, @Nullable String password, String email, @Nullable String alias, String name, String phone, @Nullable Set<UserRole> roles, @Nullable Boolean locked) {
     this.id = id;
     this.password = password;
     this.email = email;
@@ -22,6 +22,7 @@ public record User(@Id String id, @Nullable String password, String email, Strin
     this.name = name;
     this.phone = phone;
     this.roles = roles == null ? Set.of() : roles;
+    this.locked = locked != null && locked;
   }
 
   /**

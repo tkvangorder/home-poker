@@ -59,6 +59,10 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor {
 
       // Load the user details
       PokerUserDetails userDetails = (PokerUserDetails) userDetailsService.loadUserByUsername(loginId);
+      if (!userDetails.isAccountNonLocked()) {
+        log.debug("WebSocket handshake rejected: user [{}] is locked", loginId);
+        return false;
+      }
 
       // Extract gameId from the URI path: /ws/games/{gameId}
       String path = uri.getPath();

@@ -9,6 +9,8 @@ import org.homepoker.model.event.user.UserMessage;
 import org.homepoker.security.PokerUserDetails;
 import org.homepoker.security.RateLimiter;
 import org.homepoker.model.user.User;
+import org.homepoker.user.UserAccessChanged;
+import org.springframework.context.event.EventListener;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.PongMessage;
 import org.springframework.web.socket.TextMessage;
@@ -53,6 +55,9 @@ public class PokerWebSocketHandler extends TextWebSocketHandler {
   static final int MESSAGE_BURST = 40;
 
   private static final CloseStatus TOO_MANY_MESSAGES = CloseStatus.POLICY_VIOLATION.withReason("Too many messages");
+  private static final CloseStatus ACCOUNT_LOCKED = CloseStatus.POLICY_VIOLATION.withReason("Account locked");
+  /** Not a final code: the client connects again, and then has its new roles. */
+  static final CloseStatus ROLES_CHANGED = new CloseStatus(4501, "Roles changed");
   private static final CloseStatus TOO_MANY_CONNECTIONS = CloseStatus.POLICY_VIOLATION.withReason("Too many connections");
 
   private final RateLimiter messageLimiter = new RateLimiter(MESSAGE_BURST, Duration.ofMillis(100));
@@ -118,6 +123,16 @@ public class PokerWebSocketHandler extends TextWebSocketHandler {
     }
 
     log.info("WebSocket connected: user [{}], game [{}], session [{}]", user.id(), gameId, session.getId());
+  }
+
+  /** A socket keeps the roles its user had on connecting, so a change of those, or a lock, closes it. */
+  @EventListener
+  public void userAccessChanged(UserAccessChanged change) {
+    for (WebSocketSession session : connections.of(change.userId())) {
+      log.info("Access of user [{}] changed, closing session [{}]", change.userId(), session.getId());
+      // Closing a dead socket can block until it times out.
+      Thread.startVirtualThread(() -> closeQuietly(session, change.locked() ? ACCOUNT_LOCKED : ROLES_CHANGED));
+    }
   }
 
   @Override

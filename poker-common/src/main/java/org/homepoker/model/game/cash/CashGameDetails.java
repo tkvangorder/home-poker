@@ -29,7 +29,7 @@ public record CashGameDetails(
     @Nullable
     Instant startTime,
     Integer maxBuyIn,
-    @JsonIgnoreProperties(value = {"password", "email", "phone", "roles"}, allowSetters = true)
+    @JsonIgnoreProperties(value = {"password", "email", "phone", "roles", "locked"}, allowSetters = true)
     User owner,
     Integer smallBlind,
     @Nullable
