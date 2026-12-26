@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObje
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { sweep, upholstery, cardTexture, shadowTexture, type Profile } from './furniture'
+import { insideRail } from './spots'
 import type { Look } from './Studio'
 
 /** When the current batch of card motions started, and how it is paced. */
@@ -127,6 +128,9 @@ function project(x: number, y: number, z: number, view: View): [number, number, 
   return [x * scale, depth, z, scale]
 }
 
+/** On a tall table the deck lies below the board, where nothing else does. */
+const DECK_TALL = -0.062
+
 const clamp = (t: number) => Math.max(0, Math.min(1, t))
 const ease = (t: number) => t * t * (3 - 2 * t)
 const WHITE = new THREE.Color('#ffffff')
@@ -183,25 +187,6 @@ function Scene({ ring, top, count, round, timeline, look }: SceneProps) {
   const level = 0.48 + look.brightness * 0.0075
   const keyLight = new THREE.Color('#9bd6ff').lerp(new THREE.Color('#ffd4a0'), look.warmth / 100)
   const locations = useRef<Location[]>([])
-  // Keep the near hands inside the lip of the rail, even when the camera tips.
-  function insideRail(seat: HTMLElement | null, x: number, y: number) {
-    if (!seat) return { x, y }
-    const slot = seat.dataset.position
-    if (!tall) {
-      if (slot === 's1' || slot === 's8') y = -height * 0.176
-      if (slot === 's0') y = -height * 0.192
-      if (slot === 's3' || slot === 's6') x += Math.sign(x) * -0.12
-      if (slot === 's4' || slot === 's5') y = height * 0.235
-    } else {
-      if (slot === 's4' || slot === 's5') y = height * 0.316
-      if (slot === 's1' || slot === 's8') {
-        x += slot === 's1' ? 0.61 : -0.61
-        y = -height * 0.178
-      }
-      if (slot === 's2' || slot === 's7') y = -height * 0.081
-    }
-    return { x, y }
-  }
   useLayoutEffect(() => {
     if (!ring.current) return
     const area = ring.current.getBoundingClientRect()
@@ -214,9 +199,12 @@ function Scene({ ring, top, count, round, timeline, look }: SceneProps) {
       if (front && !maps.faces.has(front)) maps.faces.set(front, cardTexture(Number(front)))
       return {
         ...insideRail(
-          seat,
-          ((rect.left + rect.right) / 2 - area.left) * units - 6,
-          height / 2 - ((rect.top + rect.bottom) / 2 - area.top) * units
+          seat?.dataset.position,
+          {
+            x: ((rect.left + rect.right) / 2 - area.left) * units - 6,
+            y: height / 2 - ((rect.top + rect.bottom) / 2 - area.top) * units,
+          },
+          height
         ),
         width: node.offsetWidth * units,
         tilt: seat ? (node === node.parentElement?.firstElementChild ? 0.085 : -0.085) : 0,
@@ -250,9 +238,9 @@ function Scene({ ring, top, count, round, timeline, look }: SceneProps) {
     const near = project(0, -height * (tall ? 0.41 : 0.35), 0.16, view)[1]
     table.current.position.y = (near + far) / 2
     table.current.scale.y = (far - near) / (tall ? 17 : 7.8)
-    const [dx, dy] = project(tall ? 0 : -2.78, tall ? height * 0.228 : 0.18, 0, view)
+    const [dx, dy] = project(tall ? 0 : -2.78, tall ? height * DECK_TALL : 0.18, 0, view)
     deck.current.position.set(dx, dy, tall ? 0.17 : 0.11)
-    deck.current.scale.setScalar(tall ? 1.52 : 1)
+    deck.current.scale.setScalar(tall ? 1.25 : 1)
     const elapsed = (performance.now() - timeline.current.start) / 1000
     for (const [i, item] of locations.current.entries()) {
       const group = cards.current.children[i]
