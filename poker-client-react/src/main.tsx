@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { currentSession, onSessionChange } from './api/rest'
+import { currentSession, onSessionChange, refreshSession } from './api/rest'
 import type { Session } from './api/types'
 import { Lobby } from './lobby/Lobby'
 import { TableView } from './table/Table'
@@ -16,6 +16,8 @@ function App() {
   const [session, setSession] = useState<Session | null>(currentSession)
   const [path, setPath] = useState(location.pathname)
   useEffect(() => onSessionChange(setSession), [])
+  // The page may have been closed for days: see whether the user's roles have changed.
+  useEffect(() => void refreshSession().catch(() => {}), [])
   useEffect(() => {
     const pop = () => setPath(location.pathname)
     window.addEventListener('popstate', pop)

@@ -53,8 +53,11 @@ Login and registration limits are kept per visitor address. Behind Cloudflare Tu
 `CF-Connecting-IP` header, which is trusted only when the request reaches the server from a private address.
 
 **Register the admin accounts yourself before sharing the passcode.** Whoever registers an admin login ID first becomes
-that admin. The role is given at registration and stored with the user, so changing the list later does not change
-accounts that already exist.
+that admin.
+
+Admins can make other users admins, and lock accounts, under **Users** in the game browser. The users on the
+`POKER_SECURITY_ADMINUSERS` list cannot be changed there. Someone who is added to the list after registering becomes an
+admin at the next restart. Someone who is taken off it stays an admin until another admin revokes it.
 
 ## React client
 

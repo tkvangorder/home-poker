@@ -36,6 +36,11 @@ public class PokerUserDetails implements UserDetails {
   }
 
   @Override
+  public boolean isAccountNonLocked() {
+    return !user.locked();
+  }
+
+  @Override
   public String getUsername() {
     return user.id();
   }

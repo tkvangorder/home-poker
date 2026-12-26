@@ -38,6 +38,16 @@ final class UserConnections {
     return displaced;
   }
 
+  /** The user's open sockets, as they are now. */
+  List<WebSocketSession> of(String userId) {
+    List<WebSocketSession> open = new ArrayList<>();
+    sessionsByUser.computeIfPresent(userId, (_, sessions) -> {
+      open.addAll(sessions);
+      return sessions;
+    });
+    return open;
+  }
+
   void remove(String userId, WebSocketSession session) {
     sessionsByUser.computeIfPresent(userId, (_, sessions) -> {
       sessions.remove(session);

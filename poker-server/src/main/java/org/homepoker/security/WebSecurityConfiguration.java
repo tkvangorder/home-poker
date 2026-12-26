@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -64,6 +65,14 @@ public class WebSecurityConfiguration {
   AuthenticationProvider authenticationProvider(UserDetailsService userDetailsService, SecurityUtilities securityUtilities) {
     DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
     provider.setPasswordEncoder(securityUtilities.getPasswordEncoder());
+    // Look at the lock only once the password is right, so that nobody else can find out who is locked.
+    provider.setPreAuthenticationChecks(user -> {
+    });
+    provider.setPostAuthenticationChecks(user -> {
+      if (!user.isAccountNonLocked()) {
+        throw new LockedException("This account is locked. Ask an admin to unlock it.");
+      }
+    });
     return provider;
   }
 

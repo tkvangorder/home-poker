@@ -22,9 +22,11 @@ import java.util.List;
 public class UserController {
 
   private final UserManager userManager;
+  private final SecurityUtilities securityUtilities;
 
-  public UserController(UserManager userManager) {
+  public UserController(UserManager userManager, SecurityUtilities securityUtilities) {
     this.userManager = userManager;
+    this.securityUtilities = securityUtilities;
   }
 
   @PostMapping("")
@@ -35,8 +37,50 @@ public class UserController {
       @ApiResponse(responseCode = "401", description = "Not authenticated"),
       @ApiResponse(responseCode = "403", description = "Not an admin")
   })
-  List<User> findUsers(UserCriteria criteria) {
-    return userManager.findUsers(criteria);
+  List<UserAccount> findUsers(UserCriteria criteria) {
+    return userManager.findUsers(criteria).stream().map(this::account).toList();
+  }
+
+  @GetMapping("/me")
+  @Operation(summary = "Get the signed-in user", description = "The user as stored now, so a client can pick up roles that changed since it signed in.")
+  @ApiResponses({
+      @ApiResponse(responseCode = "200", description = "The signed-in user"),
+      @ApiResponse(responseCode = "401", description = "Not authenticated")
+  })
+  User currentUser(@AuthenticationPrincipal PokerUserDetails user) {
+    return user.toUser();
+  }
+
+  @PutMapping("/{userId}/admin")
+  @PreAuthorize("hasRole('ADMIN')")
+  @Operation(summary = "Make a user an admin", description = "Admin only. Refused for the admins in the server's configuration, who cannot be changed.")
+  UserAccount grantAdmin(@PathVariable String userId, @AuthenticationPrincipal PokerUserDetails admin) {
+    return account(userManager.setAdmin(userId, true, admin.getUsername()));
+  }
+
+  @DeleteMapping("/{userId}/admin")
+  @PreAuthorize("hasRole('ADMIN')")
+  @Operation(summary = "Revoke a user's admin role", description = "Admin only. Refused for the admins in the server's configuration, who cannot be changed.")
+  UserAccount revokeAdmin(@PathVariable String userId, @AuthenticationPrincipal PokerUserDetails admin) {
+    return account(userManager.setAdmin(userId, false, admin.getUsername()));
+  }
+
+  @PutMapping("/{userId}/lock")
+  @PreAuthorize("hasRole('ADMIN')")
+  @Operation(summary = "Lock a user's account", description = "Admin only. The user cannot sign in, their tokens are refused and their game sockets are closed. Refused for the admins in the server's configuration, who cannot be changed.")
+  UserAccount lock(@PathVariable String userId, @AuthenticationPrincipal PokerUserDetails admin) {
+    return account(userManager.setLocked(userId, true, admin.getUsername()));
+  }
+
+  @DeleteMapping("/{userId}/lock")
+  @PreAuthorize("hasRole('ADMIN')")
+  @Operation(summary = "Unlock a user's account", description = "Admin only. Refused for the admins in the server's configuration, who cannot be changed.")
+  UserAccount unlock(@PathVariable String userId, @AuthenticationPrincipal PokerUserDetails admin) {
+    return account(userManager.setLocked(userId, false, admin.getUsername()));
+  }
+
+  private UserAccount account(User user) {
+    return UserAccount.of(user, securityUtilities.isConfiguredAdmin(user.id()));
   }
 
   @PostMapping("/{userId}/update")

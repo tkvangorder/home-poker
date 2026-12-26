@@ -34,6 +34,19 @@ export interface User {
   roles?: string[]
 }
 
+/** A user as the user administration sees them. The server gives these only to an admin. */
+export interface UserAccount {
+  id: string
+  alias: string | null
+  name: string | null
+  email: string | null
+  phone: string | null
+  roles: string[]
+  locked: boolean
+  /** An admin by the server's configuration, who cannot be changed. */
+  configuredAdmin: boolean
+}
+
 /** How to reach a player. The server sends these only to an admin. */
 export interface PlayerContact {
   email?: string | null

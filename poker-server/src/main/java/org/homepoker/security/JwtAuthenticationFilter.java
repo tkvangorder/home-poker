@@ -51,6 +51,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         // If we get to this point, the token is valid and we have not previously authenticated the user.
         // Load the user details from the userDetailsService and set the security context with the current user.
         UserDetails userDetails = userDetailsService.loadUserByUsername(userLoginId);
+        if (!userDetails.isAccountNonLocked()) {
+          logger.debug("Ignoring the token of a locked user.");
+          return;
+        }
         UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(
             userDetails, null, userDetails.getAuthorities());
         authenticationToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));

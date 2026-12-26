@@ -1,13 +1,16 @@
 package org.homepoker.user;
 
 import jakarta.annotation.PostConstruct;
+import lombok.extern.slf4j.Slf4j;
 import org.homepoker.lib.exception.ValidationException;
 import org.homepoker.model.user.User;
 import org.homepoker.model.user.UserCriteria;
 import org.homepoker.model.user.UserInformationUpdate;
 import org.homepoker.model.user.UserPasswordChangeRequest;
+import org.homepoker.model.user.UserRole;
 import org.homepoker.security.SecurityUtilities;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoOperations;
@@ -18,10 +21,12 @@ import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.springframework.data.mongodb.core.query.Query.query;
 
 @SuppressWarnings("ALL")
+@Slf4j
 @Service
 public class UserManager {
 
@@ -29,11 +34,14 @@ public class UserManager {
   private final MongoOperations mongoOperations;
 
   private final SecurityUtilities securityUtilities;
+  private final ApplicationEventPublisher eventPublisher;
 
-  public UserManager(UserRepository userRepository, MongoOperations mongoOperations, SecurityUtilities securityUtilities) {
+  public UserManager(UserRepository userRepository, MongoOperations mongoOperations, SecurityUtilities securityUtilities,
+      ApplicationEventPublisher eventPublisher) {
     this.userRepository = userRepository;
     this.mongoOperations = mongoOperations;
     this.securityUtilities = securityUtilities;
+    this.eventPublisher = eventPublisher;
   }
 
   @PostConstruct
@@ -44,6 +52,24 @@ public class UserManager {
         .ensureIndex(
             new Index().on("email", Sort.Direction.ASC).unique()
         );
+    restoreConfiguredAdmins();
+  }
+
+  /**
+   * Makes every registered user on the configured list of admins an unlocked admin. Nobody can change
+   * these users while the server runs, so one who was put on the list after registering, or after
+   * being locked, would otherwise be stuck as they are. Taking a user off the list changes nothing:
+   * they stay an admin until another admin revokes it.
+   */
+  void restoreConfiguredAdmins() {
+    for (String userId : securityUtilities.configuredAdmins()) {
+      userRepository.findById(userId)
+          .filter(user -> user.locked() || !SecurityUtilities.userIsAdmin(user))
+          .ifPresent(user -> {
+            userRepository.save(securityUtilities.assignRolesToUser(user).withLocked(false));
+            log.info("User [{}] is a configured admin: made an unlocked admin.", userId);
+          });
+    }
   }
 
 	/**
@@ -125,6 +151,51 @@ public class UserManager {
       user = user.withAlias(userInformation.name());
     }
     return UserManager.filterPassword(userRepository.save(user));
+  }
+
+  /**
+   * Make a user an admin, or take it away.
+   *
+   * @param userId      The user to change. Not one of the configured admins.
+   * @param admin       Whether the user is to be an admin.
+   * @param requestedBy The admin who asked, for the log.
+   */
+  public User setAdmin(String userId, boolean admin, String requestedBy) {
+    User user = findChangeableUser(userId);
+    if (SecurityUtilities.userIsAdmin(user) == admin) {
+      return filterPassword(user);
+    }
+    user = userRepository.save(user.withRoles(admin ? Set.of(UserRole.ADMIN, UserRole.USER) : Set.of(UserRole.USER)));
+    log.info("Admin [{}] {} user [{}].", requestedBy, admin ? "gave the admin role to" : "took the admin role from", userId);
+    eventPublisher.publishEvent(new UserAccessChanged(userId, user.locked()));
+    return filterPassword(user);
+  }
+
+  /**
+   * Lock a user out of the server, or let them back in.
+   *
+   * @param userId      The user to change. Not one of the configured admins.
+   * @param locked      Whether the user is to be locked.
+   * @param requestedBy The admin who asked, for the log.
+   */
+  public User setLocked(String userId, boolean locked, String requestedBy) {
+    User user = findChangeableUser(userId);
+    if (user.locked() == locked) {
+      return filterPassword(user);
+    }
+    user = userRepository.save(user.withLocked(locked));
+    log.info("Admin [{}] {} user [{}].", requestedBy, locked ? "locked" : "unlocked", userId);
+    eventPublisher.publishEvent(new UserAccessChanged(userId, locked));
+    return filterPassword(user);
+  }
+
+  private User findChangeableUser(String userId) {
+    if (securityUtilities.isConfiguredAdmin(userId)) {
+      throw new ValidationException("This user is an admin in the server's configuration and cannot be changed here.");
+    }
+    return userRepository.findById(userId).orElseThrow(
+        () -> new ValidationException("The user does not exist.")
+    );
   }
 
   /**

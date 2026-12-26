@@ -79,6 +79,6 @@ class SnapshotContactDetailsTest {
 
     assertThat(objectMapper.writeValueAsString(snapshot))
         .contains("\"id\":\"" + player.id() + "\"", "\"alias\":\"" + player.alias() + "\"")
-        .doesNotContain("\"email\"", "\"phone\"", "\"roles\"", "\"password\"", player.email(), player.phone());
+        .doesNotContain("\"email\"", "\"phone\"", "\"roles\"", "\"locked\"", "\"password\"", player.email(), player.phone());
   }
 }
