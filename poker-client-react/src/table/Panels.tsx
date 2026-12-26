@@ -356,6 +356,11 @@ export function HelpPanel({ close }: { close: () => void }) {
         marked away until you say you are back.
       </p>
       <p>
+        While you wait for your turn you can tick <b>Check</b>, or <b>Fold</b> or <b>Call</b> when there is a bet to
+        match, and it happens as soon as the action reaches you. Check and Call are unticked if someone bets or raises
+        first; Fold stays ticked.
+      </p>
+      <p>
         After the hand you can tap your cards to show them. The smile beside your name sends an emote, or throws
         something at another player. Press Escape to cancel a throw.
       </p>
